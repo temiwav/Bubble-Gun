@@ -73,3 +73,107 @@ PostgreSQL 14 install; `docker-compose.yml` and CI use PostgreSQL 16.
 
 Authentication and authorization (registration, login, sessions, roles) and the admin catalogue
 foundation (categories, products, variants, inventory, price tiers, minimum quantities).
+
+---
+
+## Iteration 2 — Customer Storefront, Authentication & Shopping Experience
+
+**Status:** Complete. Branch `iteration-2`.
+
+### Delivered
+
+**Authentication & customers**
+
+- Registration, login, logout; Argon2id password hashing; server-side sessions with an opaque
+  token in an `httpOnly` `br_session` cookie (SHA-256 hash stored, `SESSION_TTL_DAYS` TTL).
+- Password reset and email verification foundations via single-use hashed `VerificationToken`
+  records (new model + migration `20261216130000_verification_tokens`). Tokens are logged until
+  an email provider is configured; `EXPOSE_DEV_TOKENS=true` (dev only) returns them in responses.
+- Profile read/update, saved addresses CRUD with default handling, change-password with full
+  session revocation.
+- Role-based authorization: `requireAuth`/`requireRole` middleware with CUSTOMER < STAFF < ADMIN
+  ranking, enforced on the backend (admin routes return 401/403).
+- Rate limiting: global API limiter + stricter 20 req/15 min limiter on credential endpoints.
+
+**Catalogue & pricing**
+
+- Public catalogue: list with search (name/description/SKU), category filter, price range,
+  five sort orders, pagination, featured flag; product detail with variants, galleries, stock.
+- Wholesale pricing engine (`modules/pricing`): per-product tiers, highest qualifying tier wins,
+  quantity aggregated across variants, minimum order quantity evaluated on the combined product
+  quantity, "next tier" unlock information — all computed server-side.
+- Badges (FEATURED/NEW/SALE/OUT_OF_STOCK), compare-at prices, lowest-tier display price.
+
+**Shopping**
+
+- Server carts for users and guests (`br_guest` cookie); add/update/remove items; cart view with
+  tier-resolved unit prices, next-tier hints, min-quantity and stock validation; guest cart merges
+  into the account cart on sign-in.
+- Wishlist: persisted per user; guest wishlist in `localStorage` merged via
+  `POST /auth/wishlist/merge`.
+
+**Admin catalogue foundation (STAFF/ADMIN)**
+
+- Products create/edit/archive (+activate), categories create/edit/toggle, variants create/edit
+  (SKU uniqueness, default handling), inventory levels, wholesale price tiers upsert/delete,
+  featured flag, status management.
+- Product images: multipart upload (JPEG/PNG/WebP ≤ 5 MB), ordering, alt text, variant linking,
+  deletion — through a `StorageProvider` abstraction with a local dev provider serving `/uploads`.
+- All mutations written to `admin_activity_logs`.
+
+**Frontend**
+
+- Full storefront: hero + featured strip + searchable/filterable/sortable/paginated catalogue on
+  the homepage; product detail with gallery, variant picker, tier table and unlock hints; cart;
+  wishlist; register/login; account (profile + addresses); `/orders` foundation route.
+- Admin UI: product list (search/status tabs/pagination/featured star/archive), product editor
+  (details, tiers, variants & stock, image upload), category manager.
+- Navigation: Home, All products, Wishlist, Cart, Account (+ Admin for staff); responsive layout.
+
+**Seed data**
+
+- `pnpm --filter @bubblerush/api db:seed` creates an admin user (`admin@bubblerush.test` /
+  `Admin123!`), four categories and ten products with tiers, inventory and clearly-labelled SVG
+  placeholder images generated into `UPLOAD_DIR`. Replace with authentic product photography via
+  the admin image upload.
+
+### Verification (run locally)
+
+| Check                       | Result                                                        |
+| --------------------------- | ------------------------------------------------------------- |
+| `pnpm lint`                 | Pass (2 react-refresh warnings in router.tsx)                 |
+| `pnpm format:check`         | Pass                                                          |
+| `pnpm typecheck`            | Pass (shared, api, web)                                       |
+| `pnpm test`                 | 44 tests pass (shared 5, api 36, web 3)                       |
+| `pnpm build`                | Pass                                                          |
+| `pnpm db:validate`          | Schema valid                                                  |
+| `prisma migrate deploy`     | Not run — no PostgreSQL available on this machine; CI applies |
+| Playwright e2e (`test:e2e`) | Specs added; not executed — no DB/browser available locally   |
+
+This machine had no Docker/PostgreSQL and a nearly-full disk, so database-backed behaviour is
+verified through unit tests with in-memory Prisma stand-ins (`auth.service.test.ts`,
+`cart.service.test.ts`, `middleware/auth.test.ts`, `pricing.service.test.ts`) rather than live
+integration tests. Run `pnpm db:deploy && pnpm --filter @bubblerush/api db:seed && pnpm test:e2e`
+on a machine with Docker for the end-to-end pass.
+
+### Test coverage map
+
+- Registration/login/argon2id hashing, sessions (hash-only storage, revocation), password reset
+  single-use tokens + session revocation, email verification — `auth.service.test.ts`.
+- RBAC ranking (CUSTOMER/STAFF/ADMIN) — `middleware/auth.test.ts`.
+- Tier resolution, highest-qualifying tier, variant priceOverride, next-tier reporting, unsorted
+  input — `pricing.service.test.ts`.
+- Cross-variant quantity aggregation, combined minimum-quantity validation, stock flags, guest
+  cart merge (sum per variant, guest cart deleted) — `cart.service.test.ts`.
+- Storefront rendering, catalogue fetch, search/sort controls — `HomePage.test.tsx`.
+- Full shopping journey browser specs — `apps/web/e2e/shopping.spec.ts` (Playwright).
+
+### Outstanding issues / decisions
+
+- Email provider needed for verification/reset delivery (tokens currently logged; `EXPOSE_DEV_TOKENS`
+  for dev).
+- Seed uses generated SVG placeholder images (clearly labelled) until authentic product photos exist.
+- Production object-storage provider (S3/R2) to replace the local `/uploads` provider.
+- Checkout, payments, orders and the admin transaction dashboard intentionally not started
+  (Iterations 3–4).
+- `productId`-style param validation is implicit (404 on missing rows), not a UUID check.

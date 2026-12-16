@@ -11,3 +11,6 @@ export const CURRENCY = {
 } as const;
 
 export const API_PREFIX = '/api/v1';
+
+export const SESSION_COOKIE = 'br_session';
+export const GUEST_CART_COOKIE = 'br_guest';

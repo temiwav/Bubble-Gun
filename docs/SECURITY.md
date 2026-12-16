@@ -16,6 +16,22 @@
 | Secrets hygiene         | `.env*` git-ignored (only `.env.example` committed); no secrets in repo                                                                |
 | DB integrity            | Foreign keys, unique constraints and SQL `CHECK` constraints on money, quantities, cart ownership, payment options, singleton settings |
 
+## Implemented in Iteration 2
+
+| Control                  | Where                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Password hashing         | Argon2id (m=19 MiB, t=2, p=1) in `modules/auth/auth.service.ts`                                                                             |
+| Session tokens           | 256-bit opaque tokens; only SHA-256 hash stored in `sessions`; `httpOnly; SameSite=Lax; Secure` (prod) `br_session` cookie; 30-day expiry   |
+| Session revocation       | Logout, password change and password reset revoke sessions; deactivated users are rejected                                                  |
+| Timing-safe login        | Dummy Argon2 verify for unknown emails; uniform `UNAUTHORIZED` message                                                                      |
+| Verification tokens      | Single-use, hashed (SHA-256) `verification_tokens` for email verification and password reset; neutral forgot-password responses             |
+| Role-based authorization | `requireAuth` / `requireRole` (CUSTOMER < STAFF < ADMIN) enforced on the API — every `/admin/*` route, customer data scoped to session user |
+| Rate limiting            | `express-rate-limit`: 600 req/min API-wide, 20 req/15 min on register/login/reset endpoints                                                 |
+| Guest carts              | Opaque `br_guest` httpOnly cookie; cart data stays server-side; guest cart merges into the account on sign-in                               |
+| Admin audit trail        | Every STAFF/ADMIN mutation writes `admin_activity_logs` (actor, action, entity, before/after metadata, IP, UA)                              |
+| Upload validation        | Multer in-memory: JPEG/PNG/WebP only, ≤ 5 MB; storage keys are generated server-side and path-traversal checked in the local provider       |
+| Server-side pricing      | Wholesale tiers and totals are always computed by the API; client-submitted prices are ignored                                              |
+
 ## Secrets
 
 | Secret                 | Scope    | Notes                                                                     |
@@ -29,13 +45,9 @@ Only `VITE_*` variables are exposed to the browser bundle; never put secrets in 
 
 ## Planned controls
 
-- **Authentication:** Argon2id password hashing; opaque session tokens stored hashed (SHA-256) in
-  `sessions`; `httpOnly; Secure; SameSite=Lax` cookies; session rotation on login and privilege
-  change; idle and absolute expiry.
-- **Authorization:** `requireAuth` / `requireRole` middleware; customer data always scoped by the
-  session user; admin actions audited in `admin_activity_logs`.
-- **CSRF:** SameSite cookies + `Origin`/`Referer` check on unsafe methods.
-- **Rate limiting:** login, registration, password reset, coupon validation, checkout creation.
+- **CSRF hardening:** `Origin`/`Referer` check on unsafe methods in addition to SameSite cookies.
+- **Session rotation:** rotate the session token on login and privilege change; idle expiry.
+- **Email channel:** sign verification/reset links; provider integration.
 - **Payments:**
   - Verify `X-Bachs-Signature-V2` (HMAC-SHA256 over `timestamp.raw_body`) with constant-time
     comparison, accept any `v1=` (secret rotation), reject timestamps outside tolerance.

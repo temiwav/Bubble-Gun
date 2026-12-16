@@ -67,11 +67,18 @@ starting, typechecking or testing the apps.
   src/
     config/       env.ts — Zod-validated environment, fail fast at boot
     lib/          logger, prisma client, HttpError
-    middleware/   validate (Zod), error handler, not-found
+    middleware/   validate (Zod), error handler, not-found, auth (session + RBAC), rate-limit
+    storage/      storage.ts — StorageProvider interface + local dev provider (/uploads)
     modules/
       health/     health.routes.ts
-      (planned) auth/ users/ catalog/ pricing/ cart/ wishlist/ orders/
-                payments/ deliveries/ refunds/ notifications/ admin/ settings/
+      auth/       auth.service.ts + auth.routes.ts — register/login/sessions/reset/verify
+      customers/  customers.routes.ts — profile + addresses
+      catalogue/  catalogue.service.ts + catalogue.routes.ts — public products/categories
+      pricing/    pricing.service.ts — wholesale tier resolution (pure, unit-tested)
+      cart/       cart.service.ts + cart.routes.ts — user & guest carts, merge
+      wishlist/   wishlist.service.ts + wishlist.routes.ts — saved products
+      admin/      admin.service.ts + admin.routes.ts — catalogue management + images + audit
+      (planned) orders/ payments/ deliveries/ refunds/ notifications/ settings/
     app.ts        createApp(deps) — composes middleware and routers (testable, no listen)
     server.ts     loads env, creates app, listens, graceful shutdown
   ```
@@ -81,7 +88,8 @@ starting, typechecking or testing the apps.
   directly once a service exists; services receive dependencies (Prisma, clients) explicitly so they
   can be unit tested.
 - **Middleware pipeline:** request ID → pino-http logging → Helmet → CORS allow-list →
-  JSON body (1 MB) → routers → 404 → error handler.
+  JSON body (1 MB) → cookie-parser → API rate limiter → `attachUser` (session lookup) →
+  `/uploads` static → routers → 404 → error handler.
 - **Errors:** throw `HttpError(status, code, message, details?)`; anything else becomes a generic
   `500 INTERNAL_ERROR` with no internal detail leaked. See [API_DOCUMENTATION.md](./API_DOCUMENTATION.md).
 - **Validation:** `validate({ body, query, params })` parses with Zod and stores the typed result in
@@ -105,7 +113,7 @@ starting, typechecking or testing the apps.
 - Mutating endpoints that create payments or orders will accept an `Idempotency-Key` header
   (planned).
 
-## 6. Authentication and authorization (planned design)
+## 6. Authentication and authorization (implemented in Iteration 2)
 
 - **Sessions, not JWTs in localStorage.** On login the API creates a random 256-bit token, stores
   its SHA-256 hash in `sessions`, and sets it as an `httpOnly; Secure; SameSite=Lax` cookie.
@@ -128,14 +136,17 @@ PostgreSQL with Prisma as schema source of truth and migration tool. Money is `D
 naira; IDs are CUIDs; snake_case tables/columns; business invariants Prisma cannot express are SQL
 `CHECK` constraints in the migration. Full details: [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md).
 
-**Pricing resolution (planned service):**
+**Pricing resolution (implemented in `modules/pricing`):**
 
-1. Unit price = variant `price_override` ?? product `base_price`.
-2. If the product's total quantity in the cart (all variants) ≥ some tier `min_quantity`, use the
-   tier with the highest qualifying `min_quantity`.
-3. Apply the best active automatic discount (product → category → store), then a coupon.
-4. Reject lines below `products.min_order_quantity`.
-5. Persist the result as immutable `order_items` snapshots.
+1. The product's total cart quantity is aggregated across all variants.
+2. If that combined quantity ≥ some tier `min_quantity`, the tier with the highest qualifying
+   `min_quantity` supplies the unit price (absolute tier pricing, per unit).
+3. Otherwise: unit price = variant `price_override` ?? product `base_price`.
+4. The combined quantity is also checked against `products.min_order_quantity`; violations are
+   surfaced on the cart view (`valid: false`) rather than silently rejected, so customers see a
+   clear message. Checkout (Iteration 3) will block on it.
+5. On order placement the result is persisted as immutable `order_items` snapshots (planned).
+   Automatic discounts and coupons (schema exists) are applied in a later iteration.
 
 ## 8. Payment integration architecture (planned)
 
@@ -154,15 +165,17 @@ Bachs hosted checkout, confirmed by signed webhooks. Summary:
 
 Full research and open questions: [PAYMENT_INTEGRATION.md](./PAYMENT_INTEGRATION.md).
 
-## 9. Image storage (planned)
+## 9. Image storage (implemented — development provider)
 
-- Product images in an S3-compatible bucket (e.g. AWS S3, Cloudflare R2, DigitalOcean Spaces)
-  behind a CDN. The database stores `storage_key` (source of truth) plus the derived public `url`,
-  dimensions and alt text.
-- Admin uploads use short-lived pre-signed PUT URLs issued by the API after validating type
-  (JPEG/PNG/WebP) and size; the API never proxies file bytes.
-- Responsive variants generated by the CDN's image transformation or a background job.
-- Provider choice is an open decision; nothing is wired in Iteration 1.
+- `src/storage/storage.ts` defines a `StorageProvider` interface (`put`/`delete` returning
+  `{ storageKey, url }`). `LocalStorageProvider` writes to `UPLOAD_DIR` and serves files via
+  `GET /uploads/<key>` — no credentials needed in development.
+- The database stores `storage_key` (source of truth) plus the derived public `url`, dimensions
+  and alt text; images can be ordered (`sort_order`) and linked to a variant (`variant_id`).
+- Admin uploads validate MIME type (JPEG/PNG/WebP) and size (≤ 5 MB) via multer.
+- Production: swap the provider for an S3-compatible bucket (S3/R2/Spaces) behind a CDN,
+  optionally moving to pre-signed PUT URLs so the API never proxies file bytes. The interface
+  does not change.
 
 ## 10. Deployment strategy
 

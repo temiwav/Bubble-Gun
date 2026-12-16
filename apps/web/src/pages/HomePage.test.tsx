@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import { AppProviders } from '@/app/providers';
 import { HomePage } from './HomePage';
+import type { ProductListResponse, ProductSummary } from '@/lib/types';
 
 function renderHome() {
   return render(
@@ -14,51 +15,71 @@ function renderHome() {
   );
 }
 
-function mockFetch(response: { ok: boolean; status: number; body: unknown }) {
-  return vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-    ok: response.ok,
-    status: response.status,
-    statusText: '',
-    json: async () => response.body,
-  } as Response);
+const sampleProduct: ProductSummary = {
+  id: 'p1',
+  name: 'Turbo Blaster Bubble Gun',
+  slug: 'turbo-blaster',
+  description: 'A bubble gun',
+  status: 'ACTIVE',
+  category: { id: 'c1', name: 'Bubble Guns', slug: 'bubble-guns' },
+  basePrice: '3500.00',
+  compareAtPrice: null,
+  lowestTierPrice: '2900.00',
+  minOrderQuantity: 5,
+  isFeatured: true,
+  isNew: true,
+  images: [],
+  priceTiers: [{ minQuantity: 10, unitPrice: '2900.00', label: null }],
+  stockAvailable: 100,
+  inStock: true,
+  badges: ['FEATURED', 'NEW'],
+  variantCount: 1,
+};
+
+const listResponse: ProductListResponse = {
+  items: [sampleProduct],
+  page: 1,
+  pageSize: 12,
+  total: 1,
+  totalPages: 1,
+};
+
+function mockCatalogueFetch() {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.includes('/catalogue/categories')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [{ id: 'c1', name: 'Bubble Guns', slug: 'bubble-guns', productCount: 1 }],
+        }),
+      } as Response;
+    }
+    return { ok: true, status: 200, json: async () => ({ data: listResponse }) } as Response;
+  });
 }
 
 describe('HomePage', () => {
-  it('shows the brand and tagline', () => {
-    mockFetch({ ok: true, status: 200, body: { data: { status: 'ok' } } });
+  it('shows the brand tagline hero', () => {
+    mockCatalogueFetch();
     renderHome();
-    expect(screen.getByText('BubbleRush')).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Wholesale Prices. Unlimited Fun.' }),
     ).toBeInTheDocument();
   });
 
-  it('reports API online when the health check succeeds', async () => {
-    const fetchSpy = mockFetch({
-      ok: true,
-      status: 200,
-      body: {
-        data: {
-          status: 'ok',
-          service: 'bubblerush-api',
-          version: 'test',
-          uptimeSeconds: 1,
-          timestamp: new Date().toISOString(),
-        },
-      },
-    });
+  it('renders catalogue products from the API', async () => {
+    mockCatalogueFetch();
     renderHome();
-    expect(await screen.findByText('API online')).toBeInTheDocument();
-    expect(fetchSpy).toHaveBeenCalledWith('/api/v1/health', expect.anything());
+    expect((await screen.findAllByText('Turbo Blaster Bubble Gun')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Featured').length).toBeGreaterThan(0);
   });
 
-  it('reports API offline when the health check fails', async () => {
-    mockFetch({
-      ok: false,
-      status: 503,
-      body: { error: { code: 'UNAVAILABLE', message: 'down' } },
-    });
+  it('shows a search box and sort control', () => {
+    mockCatalogueFetch();
     renderHome();
-    expect(await screen.findByText('API offline')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: /search products/i })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /sort/i })).toBeInTheDocument();
   });
 });

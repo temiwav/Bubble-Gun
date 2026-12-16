@@ -20,7 +20,7 @@
 ## Entity overview
 
 ```text
-User 1─* Session            User 1─* Address          User 1─1 Cart 1─* CartItem *─1 ProductVariant
+User 1─* Session            User 1─* Address          User 1─* VerificationToken   User 1─1 Cart 1─* CartItem *─1 ProductVariant
 User 1─1 Wishlist 1─* WishlistItem *─1 Product
 Category 1─* Category (tree)    Category 1─* Product
 Product 1─* ProductVariant 1─1 Inventory
@@ -38,11 +38,12 @@ StoreSettings (single row)
 
 ### Identity
 
-| Table       | Purpose / key columns                                                                                                                                                        | Constraints & indexes                              |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `users`     | `email`, `phone`, `password_hash`, names, `role` (`CUSTOMER`/`STAFF`/`ADMIN`), `customer_type` (`INDIVIDUAL`/`WHOLESALE`), `business_name`, `is_active`, `email_verified_at` | unique `email`, unique `phone`; index `role`       |
-| `sessions`  | Server-side sessions: SHA-256 `token_hash`, `expires_at`, `revoked_at`, UA/IP                                                                                                | unique `token_hash`; index `user_id`, `expires_at` |
-| `addresses` | Nigerian delivery addresses: `recipient_name`, `phone`, `line1/2`, `city`, `state`, `lga`, `country` (`NG`), `is_default`                                                    | index `user_id`                                    |
+| Table                 | Purpose / key columns                                                                                                                                                        | Constraints & indexes                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `users`               | `email`, `phone`, `password_hash`, names, `role` (`CUSTOMER`/`STAFF`/`ADMIN`), `customer_type` (`INDIVIDUAL`/`WHOLESALE`), `business_name`, `is_active`, `email_verified_at` | unique `email`, unique `phone`; index `role`       |
+| `sessions`            | Server-side sessions: SHA-256 `token_hash`, `expires_at`, `revoked_at`, UA/IP                                                                                                | unique `token_hash`; index `user_id`, `expires_at` |
+| `verification_tokens` | Single-use `EMAIL_VERIFY`/`PASSWORD_RESET` tokens: SHA-256 `token_hash`, `expires_at`, `used_at`                                                                             | unique `token_hash`; index (`user_id`,`type`)      |
+| `addresses`           | Nigerian delivery addresses: `recipient_name`, `phone`, `line1/2`, `city`, `state`, `lga`, `country` (`NG`), `is_default`                                                    | index `user_id`                                    |
 
 ### Catalogue
 

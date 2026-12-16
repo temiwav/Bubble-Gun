@@ -5,7 +5,13 @@ import { checkDatabase, prisma } from './lib/prisma.js';
 
 const version = process.env.npm_package_version ?? '0.1.0';
 
-const app = createApp({ logger, corsOrigins: env.CORS_ORIGINS, checkDatabase, version });
+const app = createApp({
+  logger,
+  corsOrigins: env.CORS_ORIGINS,
+  checkDatabase,
+  version,
+  db: prisma,
+});
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV }, 'BubbleRush API listening');

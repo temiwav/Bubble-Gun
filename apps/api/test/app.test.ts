@@ -3,6 +3,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { healthStatusSchema, readinessStatusSchema } from '@bubblerush/shared';
+import type { PrismaClient } from '@prisma/client';
 import { createApp } from '../src/app.js';
 import { HttpError } from '../src/lib/http-error.js';
 import { errorHandler } from '../src/middleware/error-handler.js';
@@ -14,6 +15,11 @@ function buildApp(databaseOk = true) {
     corsOrigins: ['http://localhost:5173'],
     checkDatabase: async () => databaseOk,
     version: 'test',
+    db: {} as PrismaClient,
+    storage: {
+      put: async (storageKey: string) => ({ storageKey, url: `/uploads/${storageKey}` }),
+      delete: async () => undefined,
+    },
   });
 }
 

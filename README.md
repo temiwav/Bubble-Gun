@@ -5,15 +5,16 @@
 Wholesale-focused e-commerce platform for bubble guns, bubble blasters, bubble machines and party
 products, for individual customers and bulk buyers, priced in Naira (₦).
 
-> **Status:** Iteration 1 — foundation and architecture. The storefront, authentication and
-> payments are not implemented yet. See [docs/ITERATION_PROGRESS.md](docs/ITERATION_PROGRESS.md).
+> **Status:** Iteration 2 — storefront, authentication, shopping and admin catalogue are live.
+> Checkout, payments and the admin transaction dashboard land in later iterations. See
+> [docs/ITERATION_PROGRESS.md](docs/ITERATION_PROGRESS.md).
 
 ## Stack
 
 | Layer    | Technology                                                                   |
 | -------- | ---------------------------------------------------------------------------- |
 | Frontend | React 18, TypeScript, Vite 5, Tailwind CSS 3, React Router, TanStack Query   |
-| Backend  | Node.js 22, Express 4, TypeScript, Zod, Pino                                 |
+| Backend  | Node.js 22, Express 4, TypeScript, Zod, Pino, Argon2id sessions              |
 | Database | PostgreSQL, Prisma 6                                                         |
 | Payments | Bachs (planned — [docs/PAYMENT_INTEGRATION.md](docs/PAYMENT_INTEGRATION.md)) |
 | Tooling  | pnpm workspaces, ESLint 9, Prettier 3, Vitest, GitHub Actions                |
@@ -41,28 +42,33 @@ pnpm install
 docker compose up -d                       # local PostgreSQL (or use your own)
 cp apps/api/.env.example apps/api/.env     # adjust DATABASE_URL if needed
 pnpm db:deploy                             # apply migrations
+pnpm --filter @bubblerush/api db:seed      # admin user + demo catalogue (optional)
 pnpm dev                                   # API http://localhost:4000, web http://localhost:5173
 ```
+
+Seeded admin sign-in: `admin@bubblerush.test` / `Admin123!` (change before any real deployment).
 
 Check the API: `curl http://localhost:4000/api/v1/health` and
 `curl http://localhost:4000/api/v1/health/ready`.
 
 ## Scripts (root)
 
-| Script                              | Description                                 |
-| ----------------------------------- | ------------------------------------------- |
-| `pnpm dev`                          | Build shared, run API and web in watch mode |
-| `pnpm dev:api` / `pnpm dev:web`     | Run one app                                 |
-| `pnpm build`                        | Build all packages                          |
-| `pnpm typecheck`                    | TypeScript checks across the workspace      |
-| `pnpm test`                         | Vitest across the workspace                 |
-| `pnpm lint`                         | ESLint                                      |
-| `pnpm format` / `pnpm format:check` | Prettier                                    |
-| `pnpm db:validate`                  | Validate the Prisma schema                  |
-| `pnpm db:generate`                  | Generate the Prisma client                  |
-| `pnpm db:migrate`                   | Create/apply a migration in development     |
-| `pnpm db:deploy`                    | Apply migrations (CI/production)            |
-| `pnpm db:studio`                    | Prisma Studio                               |
+| Script                                   | Description                                 |
+| ---------------------------------------- | ------------------------------------------- |
+| `pnpm dev`                               | Build shared, run API and web in watch mode |
+| `pnpm dev:api` / `pnpm dev:web`          | Run one app                                 |
+| `pnpm build`                             | Build all packages                          |
+| `pnpm typecheck`                         | TypeScript checks across the workspace      |
+| `pnpm test`                              | Vitest across the workspace                 |
+| `pnpm lint`                              | ESLint                                      |
+| `pnpm format` / `pnpm format:check`      | Prettier                                    |
+| `pnpm db:validate`                       | Validate the Prisma schema                  |
+| `pnpm db:generate`                       | Generate the Prisma client                  |
+| `pnpm db:migrate`                        | Create/apply a migration in development     |
+| `pnpm db:deploy`                         | Apply migrations (CI/production)            |
+| `pnpm db:studio`                         | Prisma Studio                               |
+| `pnpm --filter @bubblerush/api db:seed`  | Seed admin user + demo catalogue            |
+| `pnpm --filter @bubblerush/web test:e2e` | Playwright browser tests (needs API + DB)   |
 
 ## Documentation
 

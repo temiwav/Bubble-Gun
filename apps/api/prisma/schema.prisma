@@ -106,6 +106,11 @@ enum RefundStatus {
   REJECTED
 }
 
+enum VerificationTokenType {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
 enum NotificationChannel {
   EMAIL
   SMS
@@ -139,6 +144,7 @@ model User {
   updatedAt       DateTime     @updatedAt @map("updated_at")
 
   sessions          Session[]
+  verificationTokens VerificationToken[]
   addresses         Address[]
   cart              Cart?
   wishlist          Wishlist?
@@ -170,6 +176,23 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+/// Single-use token for email verification and password reset flows. The raw token is
+/// sent to the user's email; only its SHA-256 hash is stored.
+model VerificationToken {
+  id         String                 @id @default(cuid())
+  userId     String                 @map("user_id")
+  type       VerificationTokenType
+  tokenHash  String                 @unique @map("token_hash")
+  expiresAt  DateTime               @map("expires_at")
+  usedAt     DateTime?              @map("used_at")
+  createdAt  DateTime               @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("verification_tokens")
 }
 
 model Address {

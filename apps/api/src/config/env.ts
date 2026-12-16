@@ -14,6 +14,19 @@ const envSchema = z.object({
         .filter(Boolean),
     ),
   DATABASE_URL: z.string().url(),
+  /** Session lifetime in days. */
+  SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  /** Guest cart lifetime in days. */
+  GUEST_CART_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  /** Directory the local storage provider writes product images to. */
+  UPLOAD_DIR: z.string().default('uploads'),
+  /** Public path prefix the local storage provider returns for stored objects. */
+  UPLOAD_PUBLIC_URL: z.string().default('/uploads'),
+  /** Set to return verification/reset tokens in API responses (dev only; never in production). */
+  EXPOSE_DEV_TOKENS: z
+    .string()
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;

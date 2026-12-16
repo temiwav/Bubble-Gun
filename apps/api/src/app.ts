@@ -1,22 +1,63 @@
 import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import type { Logger } from 'pino';
+import type { PrismaClient } from '@prisma/client';
 import { API_PREFIX } from '@bubblerush/shared';
+import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import { attachUser } from './middleware/auth.js';
+import { apiLimiter } from './middleware/rate-limit.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createAuthService } from './modules/auth/auth.service.js';
+import { createCustomersRouter } from './modules/customers/customers.routes.js';
+import { createCatalogueRouter } from './modules/catalogue/catalogue.routes.js';
+import { createCatalogueService } from './modules/catalogue/catalogue.service.js';
+import { createCartRouter } from './modules/cart/cart.routes.js';
+import { createCartService } from './modules/cart/cart.service.js';
+import { createWishlistRouter } from './modules/wishlist/wishlist.routes.js';
+import { createWishlistService } from './modules/wishlist/wishlist.service.js';
+import { createAdminRouter } from './modules/admin/admin.routes.js';
+import { createAdminService } from './modules/admin/admin.service.js';
+import { createStorageProvider } from './storage/storage.js';
+import type { StorageProvider } from './storage/storage.js';
 
 export type AppDeps = {
   logger: Logger;
   corsOrigins: string[];
   checkDatabase: () => Promise<boolean>;
   version: string;
+  db: PrismaClient;
+  storage?: StorageProvider;
 };
 
 export function createApp(deps: AppDeps): Express {
   const app = express();
+  const db = deps.db;
+  const storage =
+    deps.storage ?? createStorageProvider(resolve(env.UPLOAD_DIR), env.UPLOAD_PUBLIC_URL);
+
+  const auth = createAuthService({
+    db,
+    sessionTtlDays: env.SESSION_TTL_DAYS,
+    onTokenIssued: (user, type, rawToken) => {
+      // Email delivery is a later-iteration concern; for now the token is logged
+      // (and optionally exposed in dev responses via EXPOSE_DEV_TOKENS).
+      deps.logger.info({ userId: user.id, type }, 'Verification token issued');
+      if (env.NODE_ENV === 'development') {
+        deps.logger.debug({ rawToken }, 'Dev verification token');
+      }
+    },
+  });
+  const cart = createCartService({ db, guestCartTtlDays: env.GUEST_CART_TTL_DAYS });
+  const wishlist = createWishlistService(db);
+  const catalogue = createCatalogueService(db);
+  const admin = createAdminService(db);
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -35,11 +76,23 @@ export function createApp(deps: AppDeps): Express {
   app.use(helmet());
   app.use(cors({ origin: deps.corsOrigins, credentials: true }));
   app.use(express.json({ limit: '1mb' }));
+  app.use(cookieParser());
+  app.use(apiLimiter);
+  app.use(attachUser({ db }));
+
+  // Locally stored product images (development storage provider).
+  app.use('/uploads', express.static(resolve(env.UPLOAD_DIR), { fallthrough: true, maxAge: '1h' }));
 
   app.use(
     `${API_PREFIX}/health`,
     createHealthRouter({ checkDatabase: deps.checkDatabase, version: deps.version }),
   );
+  app.use(`${API_PREFIX}/auth`, createAuthRouter({ auth, cart, wishlist }));
+  app.use(`${API_PREFIX}/customers`, createCustomersRouter(db, auth));
+  app.use(`${API_PREFIX}/catalogue`, createCatalogueRouter(catalogue));
+  app.use(`${API_PREFIX}/cart`, createCartRouter(cart));
+  app.use(`${API_PREFIX}/wishlist`, createWishlistRouter(wishlist));
+  app.use(`${API_PREFIX}/admin`, createAdminRouter(db, admin, storage));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
