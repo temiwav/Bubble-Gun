@@ -187,13 +187,53 @@ entity, metadata, IP and user-agent.
 Uploaded images are served from `/uploads/<storageKey>` by the local storage provider in
 development; swap `StorageProvider` for S3/R2 in production.
 
-## Planned resource map (not implemented)
+## Checkout (`/checkout`) — Iteration 3
 
-| Area     | Endpoints (indicative)                                                                                                             |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Checkout | `POST /checkout/quote`, `POST /orders` (`Idempotency-Key`)                                                                         |
-| Orders   | `GET /orders`, `GET /orders/:orderNumber`                                                                                          |
-| Payments | `POST /orders/:id/payments` (creates Bachs checkout), `POST /webhooks/bachs`                                                       |
-| Admin    | `/admin/orders`, `/admin/deliveries`, `/admin/refunds`, `/admin/coupons`, `/admin/discounts`, `/admin/settings`, `/admin/activity` |
+All prices, delivery fees and commitment percentages are recomputed server-side;
+the API accepts **no** monetary input from the client.
 
-These will be specified here as each iteration implements them.
+| Method | Path              | Auth       | Purpose                                                                       |
+| ------ | ----------------- | ---------- | ----------------------------------------------------------------------------- |
+| POST   | `/checkout/quote` | User/guest | Server-computed summary for the current cart: items, delivery fee, COD split. |
+| POST   | `/checkout`       | User/guest | Validate + reserve stock, create order + provider checkout, return URL.       |
+
+`POST /checkout` body: `{ contact: { fullName, email, phone }, address | addressId, deliveryMethod, paymentOption, orderNote? }`.
+Response: `{ order, checkoutUrl, guestAccessToken? }` — the guest token is returned
+once (only its SHA-256 hash is stored) for `/orders/track`.
+
+## Orders (`/orders`)
+
+| Method | Path                              | Auth  | Purpose                                               |
+| ------ | --------------------------------- | ----- | ----------------------------------------------------- |
+| GET    | `/orders?page&pageSize`           | User  | The signed-in customer's order list.                  |
+| GET    | `/orders/track?orderNumber&token` | Guest | Guest order lookup with the checkout-issued token.    |
+| GET    | `/orders/:orderNumber`            | User  | Order detail (owner only): items, payments, timeline. |
+
+## Payments (`/payments`, `/webhooks`)
+
+| Method | Path                         | Auth         | Purpose                                                         |
+| ------ | ---------------------------- | ------------ | --------------------------------------------------------------- |
+| GET    | `/payments/status?reference` | Public       | Verified payment status (PENDING until a webhook confirms).     |
+| POST   | `/payments/simulate`         | Dev only     | Mock-provider payment outcome; not mounted under Bachs or prod. |
+| POST   | `/webhooks/bachs`            | Bachs (HMAC) | Raw-body webhook: signature check, dedupe, confirm/fail.        |
+
+Webhook verification: `X-Bachs-Signature-V2` (`t=…,v1=…`), HMAC-SHA256 over
+`<timestamp>.<rawBody>` with a 300-second tolerance and constant-time compare.
+Events are deduplicated by `(provider, providerEventId)` in `payment_events`.
+
+## Admin orders (`/admin/orders`) — STAFF+
+
+| Method | Path                                   | Purpose                                                                      |
+| ------ | -------------------------------------- | ---------------------------------------------------------------------------- |
+| GET    | `/admin/orders`                        | List/filter (`status`, `paymentStatus`, `search`, `from`, `to`, pagination). |
+| GET    | `/admin/orders/:id`                    | Full detail incl. internal notes and customer.                               |
+| POST   | `/admin/orders/:id/status`             | Fulfilment transition `{ status, note? }` (allowed transitions only).        |
+| POST   | `/admin/orders/:id/balance-collection` | Record COD balance `{ amount, channel, note? }` — OFFLINE payment.           |
+| POST   | `/admin/orders/:id/notes`              | Internal note `{ body }`.                                                    |
+| GET    | `/admin/settings`                      | Store settings.                                                              |
+| PUT    | `/admin/settings/delivery`             | Delivery fees/estimates + COD toggle (ADMIN only).                           |
+
+## Still planned (Iteration 4)
+
+`/admin/deliveries`, `/admin/refunds`, `/admin/coupons`, `/admin/discounts`,
+`/admin/activity`.

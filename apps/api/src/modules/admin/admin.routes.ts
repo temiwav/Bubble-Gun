@@ -7,6 +7,7 @@ import {
   adminPriceTierInputSchema,
   adminProductInputSchema,
   adminVariantInputSchema,
+  deliverySettingsSchema,
   paginationQuerySchema,
   type AdminCategoryInput,
   type AdminImageUpdate,
@@ -14,6 +15,7 @@ import {
   type AdminPriceTierInput,
   type AdminProductInput,
   type AdminVariantInput,
+  type DeliverySettingsInput,
 } from '@bubblerush/shared';
 import { HttpError } from '../../lib/http-error.js';
 import { auditLog } from '../../lib/audit.js';
@@ -248,6 +250,26 @@ export function createAdminRouter(
     await audit(req, { action: 'image.delete', entityType: 'ProductImage', entityId: image.id });
     res.json({ data: { success: true } });
   });
+
+  // ── Store settings: delivery fees, estimates, COD commitment ──
+  router.get('/settings', async (_req, res) => {
+    res.json({ data: await admin.getStoreSettings() });
+  });
+
+  router.put(
+    '/settings/delivery',
+    requireRole('ADMIN'),
+    validate({ body: deliverySettingsSchema }),
+    async (req, res) => {
+      const settings = await admin.updateDeliverySettings(body<DeliverySettingsInput>(res));
+      await audit(req, {
+        action: 'settings.delivery_update',
+        entityType: 'StoreSettings',
+        entityId: String(settings.id),
+      });
+      res.json({ data: settings });
+    },
+  );
 
   return router;
 }

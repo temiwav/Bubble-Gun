@@ -56,17 +56,35 @@ enum OrderStatus {
   PENDING_PAYMENT
   CONFIRMED
   PROCESSING
+  PACKED
+  DISPATCHED
   OUT_FOR_DELIVERY
+  READY_FOR_PICKUP
   DELIVERED
   CANCELLED
+  FAILED
 }
 
 enum OrderPaymentStatus {
   UNPAID
   COMMITMENT_PAID
   PAID
+  FAILED
   PARTIALLY_REFUNDED
   REFUNDED
+}
+
+enum DeliveryMethod {
+  STANDARD
+  EXPRESS
+  STORE_PICKUP
+}
+
+enum ReservationStatus {
+  ACTIVE
+  COMMITTED
+  RELEASED
+  EXPIRED
 }
 
 enum PaymentProvider {
@@ -153,6 +171,9 @@ model User {
   notifications     Notification[]
   activityLogs      AdminActivityLog[]
   refundsRequested  Refund[]           @relation("RefundRequestedBy")
+  balancesCollected Payment[]          @relation("BalanceCollectedBy")
+  orderNotes        OrderNote[]
+  orderStatusChanges OrderStatusHistory[]
 
   @@index([role])
   @@map("users")
@@ -294,6 +315,7 @@ model ProductVariant {
   images     ProductImage[]
   cartItems  CartItem[]
   orderItems OrderItem[]
+  reservations InventoryReservation[]
 
   @@index([productId])
   @@map("product_variants")
@@ -508,7 +530,14 @@ model Order {
   couponId             String?            @map("coupon_id")
   /// Immutable copy of the delivery address at checkout.
   shippingAddress      Json               @map("shipping_address")
+  /// Selected fulfilment channel and its configured estimate text at order time.
+  deliveryMethod       DeliveryMethod     @default(STANDARD) @map("delivery_method")
+  deliveryEstimate     String?            @map("delivery_estimate")
   customerNote         String?            @map("customer_note")
+  /// SHA-256 hash of the guest order-access token; the raw token is only ever in
+  /// the confirmation link. Lets guests track orders without exposing order ids.
+  accessTokenHash      String?            @unique @map("access_token_hash")
+  accessTokenExpiresAt DateTime?          @map("access_token_expires_at")
   placedAt             DateTime           @default(now()) @map("placed_at")
   cancelledAt          DateTime?          @map("cancelled_at")
   cancellationReason   String?            @map("cancellation_reason")
@@ -522,6 +551,9 @@ model Order {
   delivery         Delivery?
   refunds          Refund[]
   couponRedemption CouponRedemption?
+  statusHistory    OrderStatusHistory[]
+  notes            OrderNote[]
+  reservations     InventoryReservation[]
 
   @@index([userId, placedAt])
   @@index([status, placedAt])
@@ -582,12 +614,18 @@ model Payment {
   failureReason         String?         @map("failure_reason")
   expiresAt             DateTime?       @map("expires_at")
   paidAt                DateTime?       @map("paid_at")
+  /// COD balance collection fields (provider = OFFLINE, purpose = DELIVERY_BALANCE).
+  collectedById         String?         @map("collected_by_id")
+  /// e.g. CASH, BANK_TRANSFER, POS — recorded at the door by staff.
+  collectionChannel     String?         @map("collection_channel")
+  collectedAt           DateTime?       @map("collected_at")
   createdAt             DateTime        @default(now()) @map("created_at")
   updatedAt             DateTime        @updatedAt @map("updated_at")
 
-  order   Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  events  PaymentEvent[]
-  refunds Refund[]
+  order       Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  collectedBy User?          @relation("BalanceCollectedBy", fields: [collectedById], references: [id], onDelete: SetNull)
+  events      PaymentEvent[]
+  refunds     Refund[]
 
   @@index([orderId])
   @@index([status])
@@ -645,6 +683,59 @@ model Refund {
 // Fulfilment
 // ─────────────────────────────────────────────────────────────
 
+/// Immutable audit of order status changes — displayed as the customer timeline.
+model OrderStatusHistory {
+  id        String      @id @default(cuid())
+  orderId   String      @map("order_id")
+  status    OrderStatus
+  actorId   String?     @map("actor_id")
+  note      String?
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  order Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor User?  @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_history")
+}
+
+/// Internal staff-only note on an order.
+model OrderNote {
+  id        String   @id @default(cuid())
+  orderId   String   @map("order_id")
+  authorId  String?  @map("author_id")
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  author User?  @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@map("order_notes")
+}
+
+/// Stock held while a checkout/payment is in flight. Created inside the order
+/// transaction after the atomic availability check; converted to a committed
+/// deduction on payment success and released on failure/expiry.
+model InventoryReservation {
+  id         String            @id @default(cuid())
+  orderId    String?           @map("order_id")
+  variantId  String            @map("variant_id")
+  quantity   Int
+  status     ReservationStatus @default(ACTIVE)
+  expiresAt  DateTime          @map("expires_at")
+  releasedAt DateTime?         @map("released_at")
+  createdAt  DateTime          @default(now()) @map("created_at")
+
+  order   Order?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+
+  @@index([variantId, status])
+  @@index([orderId])
+  @@index([status, expiresAt])
+  @@map("inventory_reservations")
+}
+
 model Delivery {
   id             String         @id @default(cuid())
   orderId        String         @unique @map("order_id")
@@ -670,7 +761,10 @@ model Delivery {
 
 model Notification {
   id        String              @id @default(cuid())
-  userId    String              @map("user_id")
+  /// Registered recipient; null for guest-order emails.
+  userId    String?             @map("user_id")
+  /// Raw recipient address for guests (registered users resolve via userId).
+  recipientEmail String?        @map("recipient_email")
   channel   NotificationChannel
   type      String
   title     String
@@ -681,7 +775,7 @@ model Notification {
   readAt    DateTime?           @map("read_at")
   createdAt DateTime            @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
   @@index([status])
@@ -724,6 +818,12 @@ model StoreSettings {
   /// Percentage of the order total paid online to confirm a PAY_ON_DELIVERY order.
   podCommitmentFeePercent  Decimal? @map("pod_commitment_fee_percent") @db.Decimal(5, 2)
   defaultLowStockThreshold Int      @default(10) @map("default_low_stock_threshold")
+  /// Delivery method configuration. Express is always 2× the standard fee.
+  standardDeliveryFee       Decimal  @default(2500) @map("standard_delivery_fee") @db.Decimal(12, 2)
+  pickupFee                 Decimal  @default(0) @map("pickup_fee") @db.Decimal(12, 2)
+  standardDeliveryEstimate  String   @default("3–7 business days") @map("standard_delivery_estimate")
+  expressDeliveryEstimate   String   @default("1–3 business days") @map("express_delivery_estimate")
+  pickupEstimate            String   @default("About 6 hours") @map("pickup_estimate")
   updatedAt                DateTime @updatedAt @map("updated_at")
 
   @@map("store_settings")

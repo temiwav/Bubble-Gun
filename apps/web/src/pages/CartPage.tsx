@@ -127,14 +127,16 @@ export function CartPage() {
               Some items need attention before checkout.
             </p>
           )}
-          <button
-            type="button"
-            disabled
-            title="Checkout arrives in a later iteration"
-            className="mt-4 w-full cursor-not-allowed rounded-full bg-white/10 px-6 py-3 font-display font-bold text-white/50"
+          <Link
+            to="/checkout"
+            className={`mt-4 block w-full rounded-full px-6 py-3 text-center font-display font-bold ${
+              cart.valid
+                ? 'bg-brand-gradient'
+                : 'pointer-events-none cursor-not-allowed bg-white/10 text-white/50'
+            }`}
           >
-            Checkout — coming soon
-          </button>
+            Checkout
+          </Link>
           {!me && (
             <p className="mt-3 text-xs text-white/60">
               <Link to="/login" className="text-brand-aqua-300 hover:underline">

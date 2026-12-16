@@ -288,7 +288,7 @@ check(
 await guest.patch(`/cart/items/${l0.id}`, { quantity: 20 });
 cartView = await guest.get('/cart');
 const l0b = cartView.json?.data?.items?.find((i) => i.variantId === mv[0].id);
-const tiersSorted = [...miniDetail.json?.data?.priceTiers].sort(
+const tiersSorted = [...(miniDetail.json?.data?.priceTiers ?? [])].sort(
   (a, b) => b.minQuantity - a.minQuantity,
 );
 const expectTier = tiersSorted.find((t) => t.minQuantity <= 26);

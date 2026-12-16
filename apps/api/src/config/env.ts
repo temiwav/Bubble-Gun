@@ -29,6 +29,19 @@ const envSchema = z.object({
     .string()
     .default('false')
     .transform((v) => v === 'true'),
+
+  // ── Payments ──────────────────────────────────────────────────
+  /** Active payment provider: 'mock' for development without credentials. */
+  PAYMENT_PROVIDER: z.enum(['bachs', 'mock']).default('mock'),
+  BACHS_API_BASE_URL: z.string().url().default('https://sandbox-api.bachs.io'),
+  BACHS_SECRET_KEY: z.string().default(''),
+  BACHS_WEBHOOK_SECRET: z.string().default(''),
+  /** Public web origin used to build Bachs success/cancel redirect URLs. */
+  WEB_BASE_URL: z.string().url().default('http://localhost:5173'),
+  /** How long checkout sessions / inventory reservations stay valid, in minutes. */
+  CHECKOUT_SESSION_TTL_MINUTES: z.coerce.number().int().min(15).max(1440).default(60),
+  /** Guest order access-token lifetime in days. */
+  GUEST_ORDER_TOKEN_DAYS: z.coerce.number().int().min(1).max(90).default(30),
 });
 
 export type Env = z.infer<typeof envSchema>;

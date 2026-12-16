@@ -4,6 +4,13 @@ import { HomePage } from '@/pages/HomePage';
 import { ProductsPage } from '@/pages/ProductsPage';
 import { ProductPage } from '@/pages/ProductPage';
 import { CartPage } from '@/pages/CartPage';
+import { CheckoutPage } from '@/pages/CheckoutPage';
+import { PaymentResultPage } from '@/pages/PaymentResultPage';
+import { PaymentSimulatorPage } from '@/pages/PaymentSimulatorPage';
+import { OrderDetailPage } from '@/pages/OrderDetailPage';
+import { TrackOrderPage } from '@/pages/TrackOrderPage';
+import { AdminOrdersPage } from '@/pages/admin/AdminOrdersPage';
+import { AdminOrderDetailPage } from '@/pages/admin/AdminOrderDetailPage';
 import { WishlistPage } from '@/pages/WishlistPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { RegisterPage } from '@/pages/RegisterPage';
@@ -39,6 +46,10 @@ export const router = createBrowserRouter([
       { path: '/products', element: <ProductsPage /> },
       { path: '/products/:slug', element: <ProductPage /> },
       { path: '/cart', element: <CartPage /> },
+      { path: '/checkout', element: <CheckoutPage /> },
+      { path: '/payment/result', element: <PaymentResultPage /> },
+      { path: '/payment/simulator', element: <PaymentSimulatorPage /> },
+      { path: '/track-order', element: <TrackOrderPage /> },
       { path: '/wishlist', element: <WishlistPage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
@@ -47,6 +58,7 @@ export const router = createBrowserRouter([
         children: [
           { path: '/account', element: <AccountPage /> },
           { path: '/orders', element: <OrdersPage /> },
+          { path: '/orders/:orderNumber', element: <OrderDetailPage /> },
         ],
       },
       {
@@ -55,6 +67,8 @@ export const router = createBrowserRouter([
           { path: '/admin/products', element: <AdminProductsPage /> },
           { path: '/admin/products/:id', element: <AdminProductEditPage /> },
           { path: '/admin/categories', element: <AdminCategoriesPage /> },
+          { path: '/admin/orders', element: <AdminOrdersPage /> },
+          { path: '/admin/orders/:id', element: <AdminOrderDetailPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

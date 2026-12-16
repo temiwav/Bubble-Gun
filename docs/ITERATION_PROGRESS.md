@@ -177,3 +177,54 @@ on a machine with Docker for the end-to-end pass.
 - Checkout, payments, orders and the admin transaction dashboard intentionally not started
   (Iterations 3–4).
 - `productId`-style param validation is implicit (404 on missing rows), not a UUID check.
+
+## Iteration 3 — Checkout, Orders & Bachs Payment Integration
+
+### Delivered
+
+- Checkout: guest + authenticated, contact + delivery address (36 states + FCT),
+  saved-address selection, `STANDARD`/`EXPRESS`/`STORE_PICKUP` delivery with
+  backend-computed fees (express = 2× standard) and configurable estimates.
+- Server-side pricing: wholesale tiers re-resolved per order line; totals,
+  delivery fee and COD split use `Decimal` — the API accepts no client prices.
+- Orders: `BR-YYYY-#######` numbers, immutable item + address snapshots, status
+  history with actor, internal notes, guest access tokens (SHA-256 hash, expiring),
+  customer-scoped reads only.
+- Payments: `PaymentProvider` interface; Bachs provider (docs.bachs.io mapping)
+  - dev mock; hosted-checkout redirect; `payments` rows with unique references.
+- COD: admin-configured commitment percentage, commitment Bachs payment,
+  `COMMITMENT_PAID` → staff records `DELIVERY_BALANCE` OFFLINE payments with
+  over-collection rejection; order only `PAID` when fully collected.
+- Webhooks: raw-body `X-Bachs-Signature-V2` verification, provider-event
+  deduplication, amount/currency verification, transactional confirm/fail with
+  inventory commit/release; notifications emitted post-commit.
+- Inventory: `inventory_reservations` with atomic `quantity_on_hand −
+quantity_reserved` checks inside the order transaction, `CHECKOUT_SESSION_TTL_MINUTES`
+  expiry, commit-on-verify, release-on-failure/expiry/cancel.
+- Admin: order list/filters, detail with timeline + notes, fulfilment transitions
+  (PENDING_PAYMENT orders cannot be advanced manually), COD balance collection,
+  delivery-settings editor; all mutations audited.
+- Web: checkout page, payment simulator/result pages (polls verified status —
+  a redirect alone never shows success), order history/detail/tracking, guest
+  tracking page, admin order screens; mobile/tablet/desktop layouts.
+
+### Verification
+
+| Check                                | Result                                                                                                                                                                                                      |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                          | Pass (2 pre-existing react-refresh warnings)                                                                                                                                                                |
+| `pnpm format:check`                  | Pass                                                                                                                                                                                                        |
+| `pnpm typecheck`                     | Pass (shared, api, web)                                                                                                                                                                                     |
+| `pnpm test`                          | 95 tests pass (shared 5, api 87, web 3)                                                                                                                                                                     |
+| `pnpm build`                         | Pass                                                                                                                                                                                                        |
+| `prisma validate` / `migrate deploy` | Pass — 3 migrations applied (PostgreSQL 19 embedded; PG16 pending CI)                                                                                                                                       |
+| Playwright `checkout.spec.ts`        | 3 specs pass (full online, COD + admin collection, mobile)                                                                                                                                                  |
+| Live API verification                | Quotes, guest checkout, guest tracking, webhook success/failure/duplicate/wrong-amount/wrong-currency/unknown-ref, COD lifecycle, admin transitions, RBAC, audit log — all verified against real PostgreSQL |
+| Bachs sandbox                        | Not executed — no credentials provided                                                                                                                                                                      |
+
+### Outstanding
+
+- Real Bachs sandbox credentials + public HTTPS webhook URL still required.
+- Reservation expiry sweep (`releaseExpiredReservations`) exists but has no
+  scheduled runner yet — call it from a cron/queue in Iteration 4.
+- Refund endpoints (`/admin/refunds`) deferred to Iteration 4.

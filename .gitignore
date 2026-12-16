@@ -28,3 +28,7 @@ Thumbs.db
 # Local dev artifacts
 apps/api/uploads/
 apps/api/.pgdata/
+
+# Test artifacts
+apps/web/test-results/
+test-results/

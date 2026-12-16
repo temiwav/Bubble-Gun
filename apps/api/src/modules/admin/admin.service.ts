@@ -244,6 +244,35 @@ export function createAdminService(db: PrismaClient) {
     return image;
   }
 
+  // ── Store settings (delivery fees, estimates, COD) ────────────
+  async function getStoreSettings() {
+    return getStoreSettingsRow(db);
+  }
+
+  async function updateDeliverySettings(input: {
+    standardDeliveryFee: string;
+    pickupFee: string;
+    standardDeliveryEstimate: string;
+    expressDeliveryEstimate: string;
+    pickupEstimate: string;
+    payOnDeliveryEnabled: boolean;
+    podCommitmentFeePercent: string | null;
+  }) {
+    const settings = await getStoreSettingsRow(db);
+    return db.storeSettings.update({
+      where: { id: settings.id },
+      data: {
+        standardDeliveryFee: input.standardDeliveryFee,
+        pickupFee: input.pickupFee,
+        standardDeliveryEstimate: input.standardDeliveryEstimate,
+        expressDeliveryEstimate: input.expressDeliveryEstimate,
+        pickupEstimate: input.pickupEstimate,
+        payOnDeliveryEnabled: input.payOnDeliveryEnabled,
+        podCommitmentFeePercent: input.podCommitmentFeePercent,
+      },
+    });
+  }
+
   return {
     createCategory,
     updateCategory,
@@ -260,7 +289,16 @@ export function createAdminService(db: PrismaClient) {
     registerImage,
     updateImage,
     deleteImage,
+    getStoreSettings,
+    updateDeliverySettings,
   };
+}
+
+/** Store settings singleton — created with defaults on first read. */
+export async function getStoreSettingsRow(db: PrismaClient) {
+  const existing = await db.storeSettings.findFirst();
+  if (existing) return existing;
+  return db.storeSettings.create({ data: {} });
 }
 
 export type AdminService = ReturnType<typeof createAdminService>;

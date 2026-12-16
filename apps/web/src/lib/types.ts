@@ -127,3 +127,150 @@ export interface CartView {
   total: string;
   valid: boolean;
 }
+
+// ── Checkout & orders ───────────────────────────────────────────
+
+export type DeliveryMethod = 'STANDARD' | 'EXPRESS' | 'STORE_PICKUP';
+export type PaymentOption = 'FULL_ONLINE' | 'PAY_ON_DELIVERY';
+
+export interface CheckoutQuote {
+  currency: string;
+  deliveryMethod: DeliveryMethod;
+  deliveryEstimate: string;
+  deliveryFee: string;
+  subtotal: string;
+  total: string;
+  itemCount: number;
+  valid: boolean;
+  items: {
+    variantId: string;
+    quantity: number;
+    unitPrice: string;
+    lineTotal: string;
+    meetsMinimumQuantity: boolean;
+    inStock: boolean;
+  }[];
+  paymentOptions: {
+    fullOnline: boolean;
+    payOnDelivery: {
+      enabled: boolean;
+      commitmentFeePercent: string | null;
+      commitmentFeeAmount: string | null;
+      balanceOnDelivery: string | null;
+      disabledReason: string | null;
+    };
+  };
+}
+
+export interface OrderItemView {
+  id: string;
+  productId: string;
+  productName: string;
+  variantId: string;
+  variantName: string;
+  sku: string;
+  quantity: number;
+  unitPrice: string;
+  lineTotal: string;
+}
+
+export interface PaymentView {
+  id: string;
+  reference: string;
+  provider: 'BACHS' | 'OFFLINE';
+  purpose: 'FULL_PAYMENT' | 'COMMITMENT_FEE' | 'DELIVERY_BALANCE';
+  status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED';
+  amount: string;
+  currency: string;
+  checkoutUrl: string | null;
+  collectionChannel: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export interface OrderStatusEvent {
+  id: string;
+  status: string;
+  note: string | null;
+  createdAt: string;
+  actor: { firstName: string; lastName: string } | null;
+}
+
+export interface OrderDeliveryView {
+  status: string;
+  trackingReference: string | null;
+  carrier: string | null;
+  dispatchedAt: string | null;
+  deliveredAt: string | null;
+}
+
+export interface OrderView {
+  id: string;
+  orderNumber: string;
+  status: string;
+  paymentStatus: string;
+  paymentOption: PaymentOption;
+  currency: string;
+  email: string;
+  phone: string | null;
+  shippingAddress: {
+    fullName?: string;
+    recipientName: string;
+    phone: string;
+    line1: string;
+    line2?: string | null;
+    city: string;
+    state: string;
+    lga?: string | null;
+    landmark?: string | null;
+    deliveryInstructions?: string | null;
+  };
+  deliveryMethod: DeliveryMethod;
+  deliveryFee: string;
+  deliveryEstimate: string | null;
+  subtotal: string;
+  total: string;
+  amountDueOnline: string;
+  amountDueOnDelivery: string;
+  commitmentFeePercent: string | null;
+  commitmentFeeAmount: string | null;
+  customerNote: string | null;
+  placedAt: string;
+  items: OrderItemView[];
+  payments: PaymentView[];
+  delivery: OrderDeliveryView | null;
+  statusHistory: OrderStatusEvent[];
+}
+
+export interface OrderListItem {
+  id: string;
+  orderNumber: string;
+  status: string;
+  paymentStatus: string;
+  paymentOption: PaymentOption;
+  total: string;
+  amountDueOnDelivery: string;
+  itemCount: number;
+  placedAt: string;
+}
+
+export interface OrderListResponse {
+  items: OrderListItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface CreatedOrder {
+  order: OrderView;
+  checkoutUrl: string;
+  guestAccessToken?: string;
+}
+
+export interface PaymentStatusView {
+  reference: string;
+  status: PaymentView['status'];
+  paidAt: string | null;
+  order: { orderNumber: string; status: string; paymentStatus: string };
+}

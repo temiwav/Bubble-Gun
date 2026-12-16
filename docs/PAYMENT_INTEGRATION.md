@@ -169,3 +169,25 @@ business decisions.
    (documented Bachs features exist for payment links, but this flow is not yet designed).
 5. Refund policy for commitment fees on cancelled or failed deliveries.
 6. Public HTTPS staging URL for `success_url`/`cancel_url` and webhooks (localhost is refused).
+
+## Implementation status (Iteration 3)
+
+- Provider abstraction: `apps/api/src/payments/provider.ts` (`createBachsProvider`,
+  `createMockProvider`). Checkout/order code depends only on `PaymentProvider`.
+- Checkout-session creation: `POST /v1/checkout-sessions` with Bearer auth and
+  `Idempotency-Key` (the payment row id). 15-second timeout; `PaymentProviderError`
+  for network/misconfiguration failures.
+- Webhooks: `POST /api/v1/webhooks/bachs`, mounted on `express.raw()` before JSON
+  parsing. Signature `X-Bachs-Signature-V2` (`t=,v1=`): HMAC-SHA256 over
+  `<timestamp>.<rawBody>`, 300 s tolerance, `timingSafeEqual`, multi-v1 support for
+  secret rotation. Events deduplicated via `payment_events (provider, provider_event_id)`.
+- `collection.succeeded` is the only event that marks a payment SUCCEEDED — the
+  reported amount/currency must equal the stored transaction exactly, else the event
+  is rejected and recorded for review. `checkout.completed` never confirms payment.
+- `collection.failed` / `checkout.expired` release the inventory reservation and
+  cancel the pending order; `collection.underpaid` flags the payment for review.
+- Mock provider (`PAYMENT_PROVIDER=mock`) drives `POST /payments/simulate` and
+  refuses to initialise under `NODE_ENV=production`. Simulation runs the identical
+  confirm/fail code path as a verified webhook.
+- Still blocked on: real sandbox keys (`BACHS_SECRET_KEY`, `BACHS_WEBHOOK_SECRET`),
+  a public HTTPS URL, and the open business decisions above.

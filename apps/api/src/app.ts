@@ -28,6 +28,17 @@ import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { createAdminService } from './modules/admin/admin.service.js';
 import { createStorageProvider } from './storage/storage.js';
 import type { StorageProvider } from './storage/storage.js';
+import { createCheckoutRouter } from './modules/checkout/checkout.routes.js';
+import { createCheckoutService } from './modules/checkout/checkout.service.js';
+import { createOrdersRouter, createAdminOrdersRouter } from './modules/orders/orders.routes.js';
+import { createOrdersService } from './modules/orders/orders.service.js';
+import { createPaymentsRouter, createWebhookRouter } from './modules/payments/payment.routes.js';
+import { createPaymentService } from './modules/payments/payment.service.js';
+import { createBachsProvider, createMockProvider } from './payments/provider.js';
+import {
+  createNotificationsService,
+  createLogNotificationProvider,
+} from './modules/notifications/notifications.service.js';
 
 export type AppDeps = {
   logger: Logger;
@@ -60,6 +71,25 @@ export function createApp(deps: AppDeps): Express {
   const wishlist = createWishlistService(db);
   const catalogue = createCatalogueService(db);
   const admin = createAdminService(db);
+  const provider =
+    env.PAYMENT_PROVIDER === 'bachs'
+      ? createBachsProvider({
+          baseUrl: env.BACHS_API_BASE_URL,
+          secretKey: env.BACHS_SECRET_KEY,
+          webhookSecret: env.BACHS_WEBHOOK_SECRET,
+        })
+      : createMockProvider(env.WEB_BASE_URL);
+  const notifications = createNotificationsService(db, createLogNotificationProvider(deps.logger));
+  const checkout = createCheckoutService({
+    db,
+    provider,
+    webBaseUrl: env.WEB_BASE_URL,
+    checkoutTtlMinutes: env.CHECKOUT_SESSION_TTL_MINUTES,
+    guestOrderTokenDays: env.GUEST_ORDER_TOKEN_DAYS,
+    notifications,
+  });
+  const payments = createPaymentService({ db, provider, notifications });
+  const orders = createOrdersService(db, notifications);
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -77,6 +107,12 @@ export function createApp(deps: AppDeps): Express {
   );
   app.use(helmet());
   app.use(cors({ origin: deps.corsOrigins, credentials: true }));
+  // Webhooks get the raw body before JSON parsing for signature verification.
+  app.use(
+    `${API_PREFIX}/webhooks`,
+    express.raw({ type: '*/*', limit: '256kb' }),
+    createWebhookRouter(payments),
+  );
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
   app.use(apiLimiter);
@@ -95,6 +131,10 @@ export function createApp(deps: AppDeps): Express {
   app.use(`${API_PREFIX}/catalogue`, createCatalogueRouter(catalogue));
   app.use(`${API_PREFIX}/cart`, createCartRouter(cart));
   app.use(`${API_PREFIX}/wishlist`, createWishlistRouter(wishlist));
+  app.use(`${API_PREFIX}/checkout`, createCheckoutRouter(checkout));
+  app.use(`${API_PREFIX}/orders`, createOrdersRouter(db, orders));
+  app.use(`${API_PREFIX}/payments`, createPaymentsRouter(db, payments, provider));
+  app.use(`${API_PREFIX}/admin/orders`, createAdminOrdersRouter(db, orders));
   app.use(`${API_PREFIX}/admin`, createAdminRouter(db, admin, storage));
 
   app.use(notFoundHandler);
