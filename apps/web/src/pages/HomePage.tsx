@@ -10,12 +10,12 @@ export function HomePage() {
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_left,rgba(26,92,245,0.45),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(124,51,245,0.45),transparent_55%)]" />
       <Bubbles />
 
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-6">
+      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-6">
         <Logo />
         <ApiStatusBadge />
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col items-start justify-center px-6 pb-24">
+      <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col items-start justify-center px-6 pb-24">
         <p className="mb-4 rounded-full bg-brand-purple-500/20 px-4 py-1 text-sm font-medium text-brand-purple-200 ring-1 ring-brand-purple-400/40">
           Bubble guns · Bubble blasters · Bubble machines · Party packs
         </p>

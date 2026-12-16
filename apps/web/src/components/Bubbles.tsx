@@ -14,7 +14,7 @@ export function Bubbles() {
         <span
           key={index}
           style={{ animationDelay: bubble.delay }}
-          className={`absolute ${bubble.size} ${bubble.pos} rounded-full border border-white/20 bg-gradient-to-br from-white/25 via-brand-aqua-300/10 to-brand-purple-400/20 backdrop-blur-sm motion-safe:animate-float`}
+          className={`absolute ${bubble.size} ${bubble.pos} rounded-full border border-white/20 bg-gradient-to-br from-white/25 via-brand-aqua-300/10 to-brand-purple-400/20 motion-safe:animate-float`}
         />
       ))}
     </div>
