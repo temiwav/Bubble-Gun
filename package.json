@@ -1,0 +1,43 @@
+{
+  "name": "bubblerush",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "BubbleRush — Wholesale Prices. Unlimited Fun.",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @bubblerush/shared build && pnpm -r --parallel --filter @bubblerush/api --filter @bubblerush/web dev",
+    "dev:api": "pnpm --filter @bubblerush/shared build && pnpm --filter @bubblerush/api dev",
+    "dev:web": "pnpm --filter @bubblerush/shared build && pnpm --filter @bubblerush/web dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm --filter @bubblerush/shared build && pnpm -r typecheck",
+    "test": "pnpm --filter @bubblerush/shared build && pnpm -r test",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "pnpm --filter @bubblerush/api db:generate",
+    "db:validate": "pnpm --filter @bubblerush/api db:validate",
+    "db:migrate": "pnpm --filter @bubblerush/api db:migrate",
+    "db:deploy": "pnpm --filter @bubblerush/api db:deploy",
+    "db:studio": "pnpm --filter @bubblerush/api db:studio"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "@types/node": "^22",
+    "eslint": "^9",
+    "eslint-config-prettier": "^9",
+    "eslint-plugin-react": "^7",
+    "eslint-plugin-react-hooks": "^5",
+    "eslint-plugin-react-refresh": "^0.4",
+    "globals": "^15",
+    "prettier": "^3",
+    "prettier-plugin-tailwindcss": "^0.6",
+    "typescript": "~5.6",
+    "typescript-eslint": "^8",
+    "vitest": "^2"
+  }
+}
