@@ -1,0 +1,707 @@
+// BubbleRush database schema.
+// Conventions:
+//   - Money: Decimal(12, 2) in NGN major units (naira). Never floats, never kobo.
+//   - IDs: cuid strings. Human-facing identifiers (order numbers, SKUs) are separate unique columns.
+//   - Table names: snake_case plural via @@map; columns: snake_case via @map.
+//   - CHECK constraints that Prisma cannot express live in the migration SQL
+//     (see docs/DATABASE_SCHEMA.md#check-constraints).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────
+
+enum UserRole {
+  CUSTOMER
+  STAFF
+  ADMIN
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  WHOLESALE
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+enum DiscountScope {
+  STORE
+  CATEGORY
+  PRODUCT
+}
+
+enum PaymentOption {
+  FULL_ONLINE
+  PAY_ON_DELIVERY
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  PROCESSING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderPaymentStatus {
+  UNPAID
+  COMMITMENT_PAID
+  PAID
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum PaymentProvider {
+  BACHS
+  OFFLINE
+}
+
+enum PaymentPurpose {
+  FULL_PAYMENT
+  COMMITMENT_FEE
+  DELIVERY_BALANCE
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  EXPIRED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum DeliveryStatus {
+  PENDING
+  SCHEDULED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  FAILED
+  RETURNED
+}
+
+enum RefundStatus {
+  REQUESTED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REJECTED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+// ─────────────────────────────────────────────────────────────
+// Identity
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id              String       @id @default(cuid())
+  email           String       @unique
+  phone           String?      @unique
+  passwordHash    String       @map("password_hash")
+  firstName       String       @map("first_name")
+  lastName        String       @map("last_name")
+  role            UserRole     @default(CUSTOMER)
+  customerType    CustomerType @default(INDIVIDUAL) @map("customer_type")
+  businessName    String?      @map("business_name")
+  isActive        Boolean      @default(true) @map("is_active")
+  emailVerifiedAt DateTime?    @map("email_verified_at")
+  lastLoginAt     DateTime?    @map("last_login_at")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  sessions          Session[]
+  addresses         Address[]
+  cart              Cart?
+  wishlist          Wishlist?
+  orders            Order[]
+  couponRedemptions CouponRedemption[]
+  notifications     Notification[]
+  activityLogs      AdminActivityLog[]
+  refundsRequested  Refund[]           @relation("RefundRequestedBy")
+
+  @@index([role])
+  @@map("users")
+}
+
+/// Server-side session. The browser holds only an opaque token in an httpOnly cookie;
+/// the database stores its SHA-256 hash.
+model Session {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  tokenHash  String    @unique @map("token_hash")
+  userAgent  String?   @map("user_agent")
+  ipAddress  String?   @map("ip_address")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime  @default(now()) @map("last_used_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Address {
+  id                   String   @id @default(cuid())
+  userId               String   @map("user_id")
+  label                String?
+  recipientName        String   @map("recipient_name")
+  phone                String
+  line1                String
+  line2                String?
+  city                 String
+  state                String
+  lga                  String?
+  postalCode           String?  @map("postal_code")
+  country              String   @default("NG") @db.Char(2)
+  deliveryInstructions String?  @map("delivery_instructions")
+  isDefault            Boolean  @default(false) @map("is_default")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Catalogue
+// ─────────────────────────────────────────────────────────────
+
+model Category {
+  id          String   @id @default(cuid())
+  parentId    String?  @map("parent_id")
+  name        String
+  slug        String   @unique
+  description String?
+  imageUrl    String?  @map("image_url")
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  Category[] @relation("CategoryTree")
+  products  Product[]
+  discounts Discount[]
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+model Product {
+  id               String        @id @default(cuid())
+  categoryId       String?       @map("category_id")
+  name             String
+  slug             String        @unique
+  description      String?
+  status           ProductStatus @default(DRAFT)
+  /// Default unit price before quantity tiers. Set by an administrator; never hardcoded.
+  basePrice        Decimal       @map("base_price") @db.Decimal(12, 2)
+  compareAtPrice   Decimal?      @map("compare_at_price") @db.Decimal(12, 2)
+  /// Minimum units per order line for this product (e.g. 5, 10 or any admin-chosen value).
+  minOrderQuantity Int           @default(1) @map("min_order_quantity")
+  isFeatured       Boolean       @default(false) @map("is_featured")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  category      Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  variants      ProductVariant[]
+  images        ProductImage[]
+  priceTiers    WholesalePriceTier[]
+  discounts     Discount[]
+  wishlistItems WishlistItem[]
+  orderItems    OrderItem[]
+
+  @@index([categoryId])
+  @@index([status, isFeatured])
+  @@map("products")
+}
+
+/// Every product has at least one variant; carts, orders and inventory reference variants.
+model ProductVariant {
+  id            String   @id @default(cuid())
+  productId     String   @map("product_id")
+  sku           String   @unique
+  name          String
+  /// Option values, e.g. {"colour": "Blue", "size": "Large"}.
+  options       Json     @default("{}")
+  /// Overrides Product.basePrice when set.
+  priceOverride Decimal? @map("price_override") @db.Decimal(12, 2)
+  weightGrams   Int?     @map("weight_grams")
+  isDefault     Boolean  @default(false) @map("is_default")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  product    Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventory  Inventory?
+  images     ProductImage[]
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@index([productId])
+  @@map("product_variants")
+}
+
+model ProductImage {
+  id         String   @id @default(cuid())
+  productId  String   @map("product_id")
+  variantId  String?  @map("variant_id")
+  /// Object storage key (bucket-relative path); the source of truth.
+  storageKey String   @map("storage_key")
+  /// Public/CDN URL derived from storageKey at upload time.
+  url        String
+  altText    String?  @map("alt_text")
+  width      Int?
+  height     Int?
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  product Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([productId, sortOrder])
+  @@map("product_images")
+}
+
+model Inventory {
+  id                String   @id @default(cuid())
+  variantId         String   @unique @map("variant_id")
+  quantityOnHand    Int      @default(0) @map("quantity_on_hand")
+  /// Units held by placed-but-unfulfilled orders. Available = onHand - reserved.
+  quantityReserved  Int      @default(0) @map("quantity_reserved")
+  lowStockThreshold Int?     @map("low_stock_threshold")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@map("inventory")
+}
+
+/// Quantity-based unit price for a product. The tier with the highest minQuantity that is
+/// <= the purchased quantity applies. Quantity counts all variants of the product in the cart.
+model WholesalePriceTier {
+  id          String   @id @default(cuid())
+  productId   String   @map("product_id")
+  minQuantity Int      @map("min_quantity")
+  unitPrice   Decimal  @map("unit_price") @db.Decimal(12, 2)
+  label       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, minQuantity])
+  @@map("wholesale_price_tiers")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Promotions
+// ─────────────────────────────────────────────────────────────
+
+/// Automatic price reduction (no code) for the whole store, a category, or a product.
+model Discount {
+  id         String        @id @default(cuid())
+  name       String
+  type       DiscountType
+  value      Decimal       @db.Decimal(12, 2)
+  scope      DiscountScope
+  categoryId String?       @map("category_id")
+  productId  String?       @map("product_id")
+  startsAt   DateTime      @map("starts_at")
+  endsAt     DateTime?     @map("ends_at")
+  isActive   Boolean       @default(true) @map("is_active")
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  product  Product?  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([isActive, startsAt, endsAt])
+  @@index([productId])
+  @@index([categoryId])
+  @@map("discounts")
+}
+
+/// Code-based order discount entered at checkout.
+model Coupon {
+  id                String       @id @default(cuid())
+  /// Stored upper-case; uniqueness is case-insensitive by convention.
+  code              String       @unique
+  description       String?
+  type              DiscountType
+  value             Decimal      @db.Decimal(12, 2)
+  minOrderAmount    Decimal?     @map("min_order_amount") @db.Decimal(12, 2)
+  maxDiscountAmount Decimal?     @map("max_discount_amount") @db.Decimal(12, 2)
+  usageLimit        Int?         @map("usage_limit")
+  usageLimitPerUser Int?         @map("usage_limit_per_user")
+  timesRedeemed     Int          @default(0) @map("times_redeemed")
+  startsAt          DateTime     @map("starts_at")
+  endsAt            DateTime?    @map("ends_at")
+  isActive          Boolean      @default(true) @map("is_active")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  redemptions CouponRedemption[]
+  orders      Order[]
+
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id             String   @id @default(cuid())
+  couponId       String   @map("coupon_id")
+  orderId        String   @unique @map("order_id")
+  userId         String?  @map("user_id")
+  discountAmount Decimal  @map("discount_amount") @db.Decimal(12, 2)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([couponId, userId])
+  @@map("coupon_redemptions")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Shopping
+// ─────────────────────────────────────────────────────────────
+
+/// A cart belongs to a signed-in user or to a guest token (exactly one; enforced by CHECK).
+/// Prices are never stored on the cart; they are computed at read time.
+model Cart {
+  id         String    @id @default(cuid())
+  userId     String?   @unique @map("user_id")
+  guestToken String?   @unique @map("guest_token")
+  expiresAt  DateTime? @map("expires_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  user  User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String   @map("cart_id")
+  variantId String   @map("variant_id")
+  quantity  Int
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, variantId])
+  @@map("cart_items")
+}
+
+model Wishlist {
+  id        String   @id @default(cuid())
+  userId    String   @unique @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items WishlistItem[]
+
+  @@map("wishlists")
+}
+
+model WishlistItem {
+  id         String   @id @default(cuid())
+  wishlistId String   @map("wishlist_id")
+  productId  String   @map("product_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  wishlist Wishlist @relation(fields: [wishlistId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([wishlistId, productId])
+  @@map("wishlist_items")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Orders
+// ─────────────────────────────────────────────────────────────
+
+model Order {
+  id                   String             @id @default(cuid())
+  /// Human-facing reference, e.g. BR-2026-000123.
+  orderNumber          String             @unique @map("order_number")
+  userId               String?            @map("user_id")
+  email                String
+  phone                String
+  status               OrderStatus        @default(PENDING_PAYMENT)
+  paymentStatus        OrderPaymentStatus @default(UNPAID) @map("payment_status")
+  paymentOption        PaymentOption      @map("payment_option")
+  currency             String             @default("NGN") @db.Char(3)
+  subtotal             Decimal            @db.Decimal(12, 2)
+  discountTotal        Decimal            @default(0) @map("discount_total") @db.Decimal(12, 2)
+  deliveryFee          Decimal            @default(0) @map("delivery_fee") @db.Decimal(12, 2)
+  total                Decimal            @db.Decimal(12, 2)
+  /// Snapshot of StoreSettings.podCommitmentFeePercent at order time (PAY_ON_DELIVERY only).
+  commitmentFeePercent Decimal?           @map("commitment_fee_percent") @db.Decimal(5, 2)
+  commitmentFeeAmount  Decimal?           @map("commitment_fee_amount") @db.Decimal(12, 2)
+  /// Amount expected online up front: total (FULL_ONLINE) or commitment fee (PAY_ON_DELIVERY).
+  amountDueOnline      Decimal            @map("amount_due_online") @db.Decimal(12, 2)
+  /// Amount collected at the door (PAY_ON_DELIVERY): total - commitment fee. 0 otherwise.
+  amountDueOnDelivery  Decimal            @default(0) @map("amount_due_on_delivery") @db.Decimal(12, 2)
+  couponId             String?            @map("coupon_id")
+  /// Immutable copy of the delivery address at checkout.
+  shippingAddress      Json               @map("shipping_address")
+  customerNote         String?            @map("customer_note")
+  placedAt             DateTime           @default(now()) @map("placed_at")
+  cancelledAt          DateTime?          @map("cancelled_at")
+  cancellationReason   String?            @map("cancellation_reason")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  user             User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  coupon           Coupon?           @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  items            OrderItem[]
+  payments         Payment[]
+  delivery         Delivery?
+  refunds          Refund[]
+  couponRedemption CouponRedemption?
+
+  @@index([userId, placedAt])
+  @@index([status, placedAt])
+  @@index([paymentStatus])
+  @@map("orders")
+}
+
+/// Order lines snapshot product data and pricing so history survives catalogue edits.
+model OrderItem {
+  id              String   @id @default(cuid())
+  orderId         String   @map("order_id")
+  productId       String?  @map("product_id")
+  variantId       String?  @map("variant_id")
+  productName     String   @map("product_name")
+  variantName     String   @map("variant_name")
+  sku             String
+  quantity        Int
+  unitPrice       Decimal  @map("unit_price") @db.Decimal(12, 2)
+  /// minQuantity of the wholesale tier applied, if any.
+  tierMinQuantity Int?     @map("tier_min_quantity")
+  discountAmount  Decimal  @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  lineTotal       Decimal  @map("line_total") @db.Decimal(12, 2)
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Payments
+// ─────────────────────────────────────────────────────────────
+
+/// One attempt to collect money for an order. A PAY_ON_DELIVERY order has a COMMITMENT_FEE
+/// payment (Bachs) and later a DELIVERY_BALANCE payment (OFFLINE or Bachs).
+model Payment {
+  id                    String          @id @default(cuid())
+  orderId               String          @map("order_id")
+  provider              PaymentProvider
+  purpose               PaymentPurpose
+  status                PaymentStatus   @default(PENDING)
+  amount                Decimal         @db.Decimal(12, 2)
+  currency              String          @default("NGN") @db.Char(3)
+  /// Our idempotent reference, sent to Bachs as checkout `reference` (unique per Bachs org forever).
+  reference             String          @unique
+  /// Bachs checkout session id (chk_...).
+  providerCheckoutId    String?         @unique @map("provider_checkout_id")
+  /// Bachs charge id (ch_...), required for refunds.
+  providerChargeId      String?         @unique @map("provider_charge_id")
+  /// Bachs `payment_method` value, e.g. CARD, NGN_BANK_TRANSFER.
+  providerPaymentMethod String?         @map("provider_payment_method")
+  checkoutUrl           String?         @map("checkout_url")
+  amountRefunded        Decimal         @default(0) @map("amount_refunded") @db.Decimal(12, 2)
+  failureReason         String?         @map("failure_reason")
+  expiresAt             DateTime?       @map("expires_at")
+  paidAt                DateTime?       @map("paid_at")
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  events  PaymentEvent[]
+  refunds Refund[]
+
+  @@index([orderId])
+  @@index([status])
+  @@map("payments")
+}
+
+/// Raw provider webhook log. providerEventId (evt_...) de-duplicates at-least-once deliveries.
+model PaymentEvent {
+  id              String          @id @default(cuid())
+  paymentId       String?         @map("payment_id")
+  provider        PaymentProvider
+  providerEventId String          @map("provider_event_id")
+  type            String
+  payload         Json
+  signatureValid  Boolean         @map("signature_valid")
+  processedAt     DateTime?       @map("processed_at")
+  processingError String?         @map("processing_error")
+  eventCreatedAt  DateTime?       @map("event_created_at")
+  receivedAt      DateTime        @default(now()) @map("received_at")
+
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, providerEventId])
+  @@index([paymentId])
+  @@index([type, receivedAt])
+  @@map("payment_events")
+}
+
+model Refund {
+  id               String       @id @default(cuid())
+  orderId          String       @map("order_id")
+  paymentId        String       @map("payment_id")
+  amount           Decimal      @db.Decimal(12, 2)
+  reason           String?
+  status           RefundStatus @default(REQUESTED)
+  /// Our reference sent to Bachs (unique per Bachs org).
+  reference        String       @unique
+  /// Bachs refund id (rfnd_...).
+  providerRefundId String?      @unique @map("provider_refund_id")
+  requestedById    String?      @map("requested_by_id")
+  processedAt      DateTime?    @map("processed_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payment     Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  requestedBy User?   @relation("RefundRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([paymentId])
+  @@map("refunds")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Fulfilment
+// ─────────────────────────────────────────────────────────────
+
+model Delivery {
+  id             String         @id @default(cuid())
+  orderId        String         @unique @map("order_id")
+  status         DeliveryStatus @default(PENDING)
+  carrier        String?
+  trackingNumber String?        @map("tracking_number")
+  scheduledFor   DateTime?      @map("scheduled_for")
+  dispatchedAt   DateTime?      @map("dispatched_at")
+  deliveredAt    DateTime?      @map("delivered_at")
+  notes          String?
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("deliveries")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Platform
+// ─────────────────────────────────────────────────────────────
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String              @map("user_id")
+  channel   NotificationChannel
+  type      String
+  title     String
+  body      String
+  data      Json?
+  status    NotificationStatus  @default(PENDING)
+  sentAt    DateTime?           @map("sent_at")
+  readAt    DateTime?           @map("read_at")
+  createdAt DateTime            @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([status])
+  @@map("notifications")
+}
+
+/// Append-only audit trail of staff/admin actions.
+model AdminActivityLog {
+  id         String   @id @default(cuid())
+  actorId    String?  @map("actor_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  /// e.g. {"before": {...}, "after": {...}}
+  metadata   Json?
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+  @@map("admin_activity_logs")
+}
+
+/// Single-row table (id = 1, enforced by CHECK) holding admin-configurable store settings.
+model StoreSettings {
+  id                       Int      @id @default(1)
+  storeName                String   @default("BubbleRush") @map("store_name")
+  tagline                  String   @default("Wholesale Prices. Unlimited Fun.")
+  currency                 String   @default("NGN") @db.Char(3)
+  supportEmail             String?  @map("support_email")
+  supportPhone             String?  @map("support_phone")
+  /// Pre-filled minimum quantity for new products; each product stores its own value.
+  defaultMinOrderQuantity  Int      @default(1) @map("default_min_order_quantity")
+  fullOnlinePaymentEnabled Boolean  @default(true) @map("full_online_payment_enabled")
+  payOnDeliveryEnabled     Boolean  @default(false) @map("pay_on_delivery_enabled")
+  /// Percentage of the order total paid online to confirm a PAY_ON_DELIVERY order.
+  podCommitmentFeePercent  Decimal? @map("pod_commitment_fee_percent") @db.Decimal(5, 2)
+  defaultLowStockThreshold Int      @default(10) @map("default_low_stock_threshold")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  @@map("store_settings")
+}
