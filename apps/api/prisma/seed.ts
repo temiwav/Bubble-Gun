@@ -43,11 +43,29 @@ async function writePlaceholder(slug: string, title: string, colorA: string, col
   return { storageKey: key, url: `${PUBLIC_URL}/${key}` };
 }
 
-const PRODUCTS = [
+type ProductSpec = {
+  name: string;
+  category: string;
+  colors: [string, string];
+  basePrice: string;
+  compareAtPrice: string | null;
+  minOrderQuantity: number;
+  isFeatured: boolean;
+  description: string;
+  tiers: { minQuantity: number; unitPrice: string; label?: string }[];
+  stock: number;
+  extraVariants?: { skuSuffix: string; name: string; stock: number; priceOverride?: string }[];
+};
+
+const PRODUCTS: ProductSpec[] = [
   {
     name: 'Turbo Blaster Bubble Gun',
     category: 'Bubble Guns',
     colors: ['#1a5cf5', '#03b6d3'],
+    extraVariants: [
+      { skuSuffix: 'BLUE', name: 'Electric Blue', stock: 130 },
+      { skuSuffix: 'PINK', name: 'Neon Pink', stock: 110 },
+    ],
     basePrice: '3500.00',
     compareAtPrice: '4500.00',
     minOrderQuantity: 5,
@@ -77,6 +95,10 @@ const PRODUCTS = [
     name: 'Mini Pocket Bubble Gun',
     category: 'Bubble Guns',
     colors: ['#03b6d3', '#b6ff3b'],
+    extraVariants: [
+      { skuSuffix: 'AQUA', name: 'Aqua', stock: 260 },
+      { skuSuffix: 'LIME', name: 'Lime', stock: 240 },
+    ],
     basePrice: '1800.00',
     compareAtPrice: '2200.00',
     minOrderQuantity: 10,
@@ -250,12 +272,21 @@ async function main() {
         status: 'ACTIVE',
         categoryId: categoryIds.get(spec.category),
         variants: {
-          create: {
-            sku: `${slug.toUpperCase().replace(/-/g, '').slice(0, 20)}-STD`,
-            name: 'Standard',
-            isDefault: true,
-            inventory: { create: { quantityOnHand: spec.stock } },
-          },
+          create: [
+            {
+              sku: `${slug.toUpperCase().replace(/-/g, '')}-STD`,
+              name: 'Standard',
+              isDefault: true,
+              inventory: { create: { quantityOnHand: spec.stock } },
+            },
+            ...(spec.extraVariants ?? []).map((v) => ({
+              sku: `${slug.toUpperCase().replace(/-/g, '')}-${v.skuSuffix}`,
+              name: v.name,
+              isDefault: false,
+              priceOverride: v.priceOverride,
+              inventory: { create: { quantityOnHand: v.stock } },
+            })),
+          ],
         },
         images: {
           create: {
@@ -267,6 +298,22 @@ async function main() {
         },
       },
     });
+
+    for (const v of spec.extraVariants ?? []) {
+      const sku = `${slug.toUpperCase().replace(/-/g, '')}-${v.skuSuffix}`;
+      await prisma.productVariant.upsert({
+        where: { sku },
+        update: {},
+        create: {
+          productId: product.id,
+          sku,
+          name: v.name,
+          isDefault: false,
+          priceOverride: v.priceOverride,
+          inventory: { create: { quantityOnHand: v.stock } },
+        },
+      });
+    }
 
     for (const tier of spec.tiers) {
       await prisma.wholesalePriceTier.upsert({

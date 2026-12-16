@@ -24,15 +24,15 @@ import type { StorageProvider } from '../../storage/storage.js';
 import type { AdminService } from './admin.service.js';
 import type { PrismaClient } from '@prisma/client';
 
-const ALLOWED_IMAGE_TYPES: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-};
+import {
+  ALLOWED_IMAGE_TYPES,
+  MAX_IMAGE_BYTES,
+  validateImageUpload,
+} from '../../storage/image-validation.js';
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  limits: { fileSize: MAX_IMAGE_BYTES, files: 1 },
   fileFilter: (_req, file, cb) => {
     if (!ALLOWED_IMAGE_TYPES[file.mimetype]) {
       cb(new HttpError(400, 'BAD_REQUEST', 'Only JPEG, PNG and WebP images are allowed'));
@@ -137,7 +137,7 @@ export function createAdminRouter(
     },
   );
 
-  router.delete('/products/:id', async (req, res) => {
+  router.delete('/products/:id', requireRole('ADMIN'), async (req, res) => {
     const product = await admin.archiveProduct(req.params.id!);
     await audit(req, { action: 'product.archive', entityType: 'Product', entityId: product.id });
     res.json({ data: product });
@@ -190,7 +190,7 @@ export function createAdminRouter(
     },
   );
 
-  router.delete('/price-tiers/:id', async (req, res) => {
+  router.delete('/price-tiers/:id', requireRole('ADMIN'), async (req, res) => {
     const tier = await admin.deletePriceTier(req.params.id!);
     await audit(req, {
       action: 'price_tier.delete',
@@ -219,9 +219,10 @@ export function createAdminRouter(
   // ── Images ──────────────────────────────────────────────────
   router.post('/products/:id/images', upload.single('image'), async (req, res) => {
     if (!req.file) throw HttpError.badRequest('An image file is required (field name: image)');
+    const check = validateImageUpload(req.file.buffer, req.file.mimetype);
+    if (!check.valid) throw HttpError.badRequest(check.reason);
     const product = await admin.getProductAdmin(req.params.id!);
-    const ext = ALLOWED_IMAGE_TYPES[req.file.mimetype];
-    const storageKey = `products/${product.id}/${randomKey('img')}.${ext}`;
+    const storageKey = `products/${product.id}/${randomKey('img')}.${check.ext}`;
     const stored = await storage.put(storageKey, req.file.buffer, req.file.mimetype);
     const variantId =
       typeof req.body.variantId === 'string' && req.body.variantId ? req.body.variantId : undefined;
@@ -241,7 +242,7 @@ export function createAdminRouter(
     res.json({ data: image });
   });
 
-  router.delete('/images/:id', async (req, res) => {
+  router.delete('/images/:id', requireRole('ADMIN'), async (req, res) => {
     const image = await admin.deleteImage(req.params.id!);
     await storage.delete(image.storageKey);
     await audit(req, { action: 'image.delete', entityType: 'ProductImage', entityId: image.id });

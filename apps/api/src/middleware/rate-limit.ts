@@ -1,5 +1,6 @@
 import { rateLimit } from 'express-rate-limit';
 import type { ApiError } from '@bubblerush/shared';
+import { env } from '../config/env.js';
 
 const tooManyRequests = (code: string): ApiError => ({
   error: { code, message: 'Too many requests. Please try again later.' },
@@ -17,7 +18,7 @@ export const apiLimiter = rateLimit({
 /** Credential-attempt limiter for login/register/reset endpoints. */
 export const authLimiter = rateLimit({
   windowMs: 15 * 60_000,
-  limit: 20,
+  limit: env.AUTH_RATE_LIMIT,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: tooManyRequests('RATE_LIMITED'),

@@ -1,3 +1,4 @@
+import 'express-async-errors';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import cookieParser from 'cookie-parser';
@@ -12,6 +13,7 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { attachUser } from './middleware/auth.js';
 import { apiLimiter } from './middleware/rate-limit.js';
+import { originCheck } from './middleware/csrf.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
@@ -78,6 +80,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
   app.use(apiLimiter);
+  app.use(originCheck(deps.corsOrigins));
   app.use(attachUser({ db }));
 
   // Locally stored product images (development storage provider).

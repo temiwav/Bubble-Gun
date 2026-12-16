@@ -18,6 +18,8 @@ const envSchema = z.object({
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   /** Guest cart lifetime in days. */
   GUEST_CART_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  /** Requests per 15-minute window allowed on credential endpoints (per IP). */
+  AUTH_RATE_LIMIT: z.coerce.number().int().min(5).default(20),
   /** Directory the local storage provider writes product images to. */
   UPLOAD_DIR: z.string().default('uploads'),
   /** Public path prefix the local storage provider returns for stored objects. */
