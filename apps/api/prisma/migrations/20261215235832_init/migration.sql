@@ -773,6 +773,7 @@ ALTER TABLE "orders" ADD CONSTRAINT "orders_payment_option_check" CHECK (
     AND "commitment_fee_percent" IS NULL AND "commitment_fee_amount" IS NULL
     AND "amount_due_on_delivery" = 0) OR
   ("payment_option" = 'PAY_ON_DELIVERY'
+    AND "commitment_fee_percent" IS NOT NULL AND "commitment_fee_amount" IS NOT NULL
     AND "commitment_fee_percent" > 0 AND "commitment_fee_percent" <= 100
     AND "commitment_fee_amount" >= 0
     AND "amount_due_online" = "commitment_fee_amount")
