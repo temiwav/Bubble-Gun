@@ -139,6 +139,10 @@ export interface CheckoutQuote {
   deliveryEstimate: string;
   deliveryFee: string;
   subtotal: string;
+  discountTotal: string;
+  coupon: { code: string; discountAmount: string } | null;
+  couponError: string | null;
+  deliveryMethods?: { STANDARD: boolean; EXPRESS: boolean; STORE_PICKUP: boolean };
   total: string;
   itemCount: number;
   valid: boolean;

@@ -2,10 +2,13 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiGet, apiPost } from '@/lib/api-client';
 import type { CheckoutQuote, CreatedOrder, DeliveryMethod, PaymentStatusView } from '@/lib/types';
 
-export function useCheckoutQuote(deliveryMethod: DeliveryMethod, enabled = true) {
+export function useCheckoutQuote(
+  params: { deliveryMethod: DeliveryMethod; state?: string; couponCode?: string },
+  enabled = true,
+) {
   return useQuery({
-    queryKey: ['checkout-quote', deliveryMethod],
-    queryFn: () => apiPost<CheckoutQuote>('/checkout/quote', { deliveryMethod }),
+    queryKey: ['checkout-quote', params],
+    queryFn: () => apiPost<CheckoutQuote>('/checkout/quote', params),
     enabled,
     staleTime: 0,
     retry: false,

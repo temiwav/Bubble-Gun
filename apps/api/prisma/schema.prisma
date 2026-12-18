@@ -22,6 +22,7 @@ datasource db {
 enum UserRole {
   CUSTOMER
   STAFF
+  MANAGER
   ADMIN
 }
 
@@ -171,6 +172,8 @@ model User {
   notifications     Notification[]
   activityLogs      AdminActivityLog[]
   refundsRequested  Refund[]           @relation("RefundRequestedBy")
+  refundsReviewed   Refund[]           @relation("RefundReviewedBy")
+  inventoryMovements InventoryMovement[]
   balancesCollected Payment[]          @relation("BalanceCollectedBy")
   orderNotes        OrderNote[]
   orderStatusChanges OrderStatusHistory[]
@@ -316,6 +319,7 @@ model ProductVariant {
   cartItems  CartItem[]
   orderItems OrderItem[]
   reservations InventoryReservation[]
+  movements    InventoryMovement[]
 
   @@index([productId])
   @@map("product_variants")
@@ -666,6 +670,10 @@ model Refund {
   /// Bachs refund id (rfnd_...).
   providerRefundId String?      @unique @map("provider_refund_id")
   requestedById    String?      @map("requested_by_id")
+  /// Staff/admin who approved or rejected the request, and when.
+  reviewedById     String?      @map("reviewed_by_id")
+  reviewedAt       DateTime?    @map("reviewed_at")
+  reviewNote       String?      @map("review_note")
   processedAt      DateTime?    @map("processed_at")
   createdAt        DateTime     @default(now()) @map("created_at")
   updatedAt        DateTime     @updatedAt @map("updated_at")
@@ -673,6 +681,7 @@ model Refund {
   order       Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
   payment     Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   requestedBy User?   @relation("RefundRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  reviewedBy  User?   @relation("RefundReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([orderId])
   @@index([paymentId])
@@ -714,6 +723,28 @@ model OrderNote {
   @@map("order_notes")
 }
 
+/// Immutable stock-adjustment ledger written inside the same transaction as the
+/// inventory update — before/after quantities make tampering visible.
+model InventoryMovement {
+  id            String   @id @default(cuid())
+  variantId     String   @map("variant_id")
+  /// Signed change to quantity_on_hand (+ restock, − deduction/correction).
+  delta         Int
+  onHandBefore  Int      @map("on_hand_before")
+  onHandAfter   Int      @map("on_hand_after")
+  reason        String
+  note          String?
+  actorId       String?  @map("actor_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  actor   User?          @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([variantId, createdAt])
+  @@index([createdAt])
+  @@map("inventory_movements")
+}
+
 /// Stock held while a checkout/payment is in flight. Created inside the order
 /// transaction after the atomic availability check; converted to a committed
 /// deduction on payment success and released on failure/expiry.
@@ -734,6 +765,20 @@ model InventoryReservation {
   @@index([orderId])
   @@index([status, expiresAt])
   @@map("inventory_reservations")
+}
+
+/// Per-state delivery pricing. When a zone row exists and is active, its fee
+/// replaces store_settings.standard_delivery_fee for that state; Express is 2×.
+model DeliveryZone {
+  id          String   @id @default(cuid())
+  /// A Nigerian state name or "FCT" (matches checkoutAddressSchema).
+  state       String   @unique
+  deliveryFee Decimal  @default(0) @map("delivery_fee") @db.Decimal(12, 2)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("delivery_zones")
 }
 
 model Delivery {
@@ -824,6 +869,21 @@ model StoreSettings {
   standardDeliveryEstimate  String   @default("3–7 business days") @map("standard_delivery_estimate")
   expressDeliveryEstimate   String   @default("1–3 business days") @map("express_delivery_estimate")
   pickupEstimate            String   @default("About 6 hours") @map("pickup_estimate")
+  /// Branding & contact settings shown on the storefront and receipts.
+  logoUrl                   String?  @map("logo_url")
+  businessAddress           String?  @map("business_address")
+  /// Instructions shown for STORE_PICKUP orders (address, hours).
+  pickupInfo                String?  @map("pickup_info")
+  /// Prefix for generated order numbers (BR-YYYY-#######).
+  orderNumberPrefix         String   @default("BR") @map("order_number_prefix")
+  /// Per-method availability toggles for checkout.
+  standardDeliveryEnabled   Boolean  @default(true) @map("standard_delivery_enabled")
+  expressDeliveryEnabled    Boolean  @default(true) @map("express_delivery_enabled")
+  storePickupEnabled        Boolean  @default(true) @map("store_pickup_enabled")
+  /// Email notification toggles (provider delivery is still best-effort).
+  notifyOrderPlaced         Boolean  @default(true) @map("notify_order_placed")
+  notifyPaymentConfirmed    Boolean  @default(true) @map("notify_payment_confirmed")
+  notifyOrderFulfilled      Boolean  @default(true) @map("notify_order_fulfilled")
   updatedAt                DateTime @updatedAt @map("updated_at")
 
   @@map("store_settings")

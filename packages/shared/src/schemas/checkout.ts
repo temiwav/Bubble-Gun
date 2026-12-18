@@ -108,6 +108,10 @@ export type CheckoutContactInput = z.infer<typeof checkoutContactSchema>;
 /** Server-side quote before the customer commits. */
 export const checkoutQuoteSchema = z.object({
   deliveryMethod: deliveryMethodSchema.default('STANDARD'),
+  /** For zone-based delivery fees; falls back to the standard fee. */
+  state: nigerianStateSchema.optional(),
+  /** Optional coupon code to preview. */
+  couponCode: z.string().trim().min(3).max(40).optional(),
 });
 export type CheckoutQuoteInput = z.infer<typeof checkoutQuoteSchema>;
 
@@ -123,6 +127,8 @@ export const createOrderSchema = z.object({
   deliveryMethod: deliveryMethodSchema,
   paymentOption: paymentOptionSchema,
   orderNote: z.string().trim().max(500).optional(),
+  /** Optional coupon code — validated and priced server-side only. */
+  couponCode: z.string().trim().min(3).max(40).optional(),
 });
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 
@@ -189,6 +195,10 @@ export const deliverySettingsSchema = z.object({
     .string()
     .regex(/^\d{1,3}(\.\d{1,2})?$/)
     .nullable(),
+  standardDeliveryEnabled: z.boolean().default(true),
+  expressDeliveryEnabled: z.boolean().default(true),
+  storePickupEnabled: z.boolean().default(true),
+  pickupInfo: z.string().trim().max(500).nullable().optional(),
 });
 export type DeliverySettingsInput = z.infer<typeof deliverySettingsSchema>;
 

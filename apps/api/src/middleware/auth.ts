@@ -4,7 +4,7 @@ import { SESSION_COOKIE, type UserRole } from '@bubblerush/shared';
 import { HttpError } from '../lib/http-error.js';
 import { hashToken } from '../lib/tokens.js';
 
-const ROLE_RANK: Record<UserRole, number> = { CUSTOMER: 0, STAFF: 1, ADMIN: 2 };
+const ROLE_RANK: Record<UserRole, number> = { CUSTOMER: 0, STAFF: 1, MANAGER: 2, ADMIN: 3 };
 
 export type AuthDeps = { db: PrismaClient };
 
@@ -43,7 +43,7 @@ export function requireAuth(): RequestHandler {
   };
 }
 
-/** Role-based authorization. requireRole('STAFF') allows STAFF and ADMIN. */
+/** Role-based authorization. requireRole('STAFF') allows STAFF, MANAGER and ADMIN. */
 export function requireRole(minimum: UserRole): RequestHandler {
   return (_req, res, next) => {
     const user = res.locals.user as User | undefined;
@@ -53,4 +53,31 @@ export function requireRole(minimum: UserRole): RequestHandler {
     }
     next();
   };
+}
+
+/**
+ * Granular feature permissions for the admin area. Each feature maps to the
+ * minimum role that may use it; ADMIN can do everything.
+ */
+export const ADMIN_PERMISSIONS = {
+  dashboard: 'STAFF',
+  products: 'STAFF',
+  inventory: 'STAFF',
+  orders: 'STAFF',
+  customers: 'STAFF',
+  reports: 'STAFF',
+  payments: 'MANAGER',
+  refunds: 'MANAGER',
+  promotions: 'MANAGER',
+  deliverySettings: 'MANAGER',
+  auditLog: 'MANAGER',
+  businessSettings: 'ADMIN',
+  staffManagement: 'ADMIN',
+} as const satisfies Record<string, UserRole>;
+
+export type AdminPermission = keyof typeof ADMIN_PERMISSIONS;
+
+/** requirePerm('refunds') allows MANAGER and ADMIN (not STAFF). */
+export function requirePerm(permission: AdminPermission): RequestHandler {
+  return requireRole(ADMIN_PERMISSIONS[permission]);
 }

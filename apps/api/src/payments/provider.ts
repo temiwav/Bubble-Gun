@@ -29,9 +29,18 @@ export type WebhookVerification =
   | { ok: true; payload: unknown }
   | { ok: false; reason: 'missing_signature' | 'bad_signature' | 'stale_timestamp' | 'bad_json' };
 
+export type ProviderRefundRequest = {
+  chargeId: string;
+  amount: string;
+  reference: string;
+  reason?: string;
+};
+
 export interface PaymentProvider {
   readonly name: string;
   createCheckoutSession(req: CheckoutSessionRequest): Promise<CheckoutSession>;
+  /** Optional: providers that support server-initiated refunds. */
+  createRefund?(req: ProviderRefundRequest): Promise<{ refundId: string }>;
   /**
    * Verify the authenticity of a webhook. `rawBody` is the exact bytes received —
    * verification happens before JSON parsing.
@@ -170,7 +179,52 @@ export function createBachsProvider(config: BachsConfig): PaymentProvider {
     }
   }
 
-  return { name: 'BACHS', createCheckoutSession, verifyWebhookSignature };
+  /**
+   * Bachs refund: `POST /v1/refunds` with the charge id — the documented refund
+   * mechanism (see docs/PAYMENT_INTEGRATION.md). Idempotent via our reference.
+   */
+  async function createRefund(req: ProviderRefundRequest): Promise<{ refundId: string }> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const res = await fetch(`${config.baseUrl}/v1/refunds`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${config.secretKey}`,
+          'idempotency-key': req.reference,
+        },
+        body: JSON.stringify({
+          charge_id: req.chargeId,
+          amount: req.amount,
+          reference: req.reference,
+          reason: req.reason,
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!res.ok) {
+        const msg =
+          typeof body?.message === 'string' ? body.message : `Bachs refund error ${res.status}`;
+        throw new PaymentProviderError(msg, res.status >= 500 ? 'UNAVAILABLE' : 'REJECTED');
+      }
+      const refundId = body?.refund_id ?? body?.id;
+      if (typeof refundId !== 'string') {
+        throw new PaymentProviderError('Malformed Bachs refund response', 'UNAVAILABLE');
+      }
+      return { refundId };
+    } catch (err) {
+      if (err instanceof PaymentProviderError) throw err;
+      if ((err as Error).name === 'AbortError') {
+        throw new PaymentProviderError('Bachs refund request timed out', 'TIMEOUT');
+      }
+      throw new PaymentProviderError('Bachs is unreachable', 'UNAVAILABLE');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return { name: 'BACHS', createCheckoutSession, createRefund, verifyWebhookSignature };
 }
 
 // ── Development mock provider ────────────────────────────────────

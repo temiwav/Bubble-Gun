@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Decimal } from '@prisma/client/runtime/library';
-import type { PrismaClient } from '@prisma/client';
+import type { Order, PrismaClient } from '@prisma/client';
 import { createPaymentService, type BachsEvent } from './payment.service.js';
 import { createMockProvider } from '../../payments/provider.js';
 
@@ -61,7 +61,7 @@ const order = {
   userId: null,
   status: 'PENDING_PAYMENT',
   paymentOption: 'FULL_ONLINE',
-} as unknown as import('@prisma/client').Order;
+} as unknown as Order;
 
 const event = (
   over: Partial<BachsEvent['data']> = {},

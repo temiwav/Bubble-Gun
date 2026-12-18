@@ -257,6 +257,10 @@ export function createAdminService(db: PrismaClient) {
     pickupEstimate: string;
     payOnDeliveryEnabled: boolean;
     podCommitmentFeePercent: string | null;
+    standardDeliveryEnabled: boolean;
+    expressDeliveryEnabled: boolean;
+    storePickupEnabled: boolean;
+    pickupInfo?: string | null;
   }) {
     const settings = await getStoreSettingsRow(db);
     return db.storeSettings.update({
@@ -269,6 +273,10 @@ export function createAdminService(db: PrismaClient) {
         pickupEstimate: input.pickupEstimate,
         payOnDeliveryEnabled: input.payOnDeliveryEnabled,
         podCommitmentFeePercent: input.podCommitmentFeePercent,
+        standardDeliveryEnabled: input.standardDeliveryEnabled,
+        expressDeliveryEnabled: input.expressDeliveryEnabled,
+        storePickupEnabled: input.storePickupEnabled,
+        pickupInfo: input.pickupInfo ?? undefined,
       },
     });
   }

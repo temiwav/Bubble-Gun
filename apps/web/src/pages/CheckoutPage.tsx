@@ -38,9 +38,14 @@ export function CheckoutPage() {
     landmark: '',
     notes: '',
   });
+  const [coupon, setCoupon] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const quote = useCheckoutQuote(deliveryMethod, Boolean(cart && cart.items.length > 0));
+  const quote = useCheckoutQuote(
+    { deliveryMethod, state: form.state || undefined, couponCode: appliedCoupon || undefined },
+    Boolean(cart && cart.items.length > 0),
+  );
 
   // Prefill from the profile without overwriting what the user has typed.
   useEffect(() => {
@@ -109,6 +114,7 @@ export function CheckoutPage() {
         },
         deliveryMethod,
         paymentOption,
+        couponCode: appliedCoupon || undefined,
         orderNote: form.notes || undefined,
       });
       if (result.guestAccessToken) {
@@ -421,11 +427,50 @@ export function CheckoutPage() {
               </li>
             ))}
           </ul>
+          <div className="mt-4 flex gap-2 border-t border-white/10 pt-3">
+            <input
+              type="text"
+              value={coupon}
+              onChange={(e) => setCoupon(e.target.value.toUpperCase())}
+              placeholder="Coupon code"
+              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm uppercase placeholder:normal-case placeholder:text-white/40 focus:border-brand-aqua-400 focus:outline-none"
+            />
+            {appliedCoupon ? (
+              <button
+                type="button"
+                className="rounded-full border border-white/20 px-4 py-2 text-sm text-white/70 hover:bg-white/10"
+                onClick={() => {
+                  setAppliedCoupon('');
+                  setCoupon('');
+                }}
+              >
+                Remove
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="rounded-full border border-brand-aqua-400/50 px-4 py-2 text-sm text-brand-aqua-300 disabled:opacity-50"
+                disabled={!coupon || quote.isFetching}
+                onClick={() => setAppliedCoupon(coupon)}
+              >
+                Apply
+              </button>
+            )}
+          </div>
+          {quote.data?.couponError && (
+            <p className="mt-1 text-xs text-brand-neon-pink">{quote.data.couponError}</p>
+          )}
           <dl className="mt-4 flex flex-col gap-2 border-t border-white/10 pt-3 text-sm">
             <div className="flex justify-between">
               <dt className="text-white/70">Subtotal</dt>
               <dd>{formatNaira(quote.data?.subtotal ?? cart.subtotal)}</dd>
             </div>
+            {Number(quote.data?.discountTotal ?? 0) > 0 && (
+              <div className="flex justify-between text-brand-aqua-300">
+                <dt>Discount{quote.data!.coupon ? ` (${quote.data!.coupon.code})` : ''}</dt>
+                <dd>−{formatNaira(quote.data!.discountTotal)}</dd>
+              </div>
+            )}
             <div className="flex justify-between">
               <dt className="text-white/70">{DELIVERY_LABELS[deliveryMethod]}</dt>
               <dd>{quote.data ? formatNaira(quote.data.deliveryFee) : '…'}</dd>

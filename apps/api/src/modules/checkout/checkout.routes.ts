@@ -24,7 +24,7 @@ export function createCheckoutRouter(checkout: CheckoutService): Router {
     const cart = await checkout.findCart(user?.id ?? null, guestToken);
     if (!cart) throw HttpError.badRequest('Your cart is empty');
     const input = res.locals.validated!.body as CheckoutQuoteInput;
-    const quote = await checkout.getQuote(cart.id, input.deliveryMethod);
+    const quote = await checkout.getQuote(cart.id, input, user?.id ?? null);
     res.json({ data: quote });
   });
 

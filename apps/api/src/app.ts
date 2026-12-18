@@ -26,6 +26,8 @@ import { createWishlistRouter } from './modules/wishlist/wishlist.routes.js';
 import { createWishlistService } from './modules/wishlist/wishlist.service.js';
 import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { createAdminService } from './modules/admin/admin.service.js';
+import { createManagementRouter } from './modules/admin/management.routes.js';
+import { createManagementService } from './modules/admin/management.service.js';
 import { createStorageProvider } from './storage/storage.js';
 import type { StorageProvider } from './storage/storage.js';
 import { createCheckoutRouter } from './modules/checkout/checkout.routes.js';
@@ -90,6 +92,7 @@ export function createApp(deps: AppDeps): Express {
   });
   const payments = createPaymentService({ db, provider, notifications });
   const orders = createOrdersService(db, notifications);
+  const management = createManagementService({ db, provider });
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -136,6 +139,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(`${API_PREFIX}/payments`, createPaymentsRouter(db, payments, provider));
   app.use(`${API_PREFIX}/admin/orders`, createAdminOrdersRouter(db, orders));
   app.use(`${API_PREFIX}/admin`, createAdminRouter(db, admin, storage));
+  app.use(`${API_PREFIX}/admin`, createManagementRouter(management, admin, db));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

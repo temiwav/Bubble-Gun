@@ -31,10 +31,72 @@ async function getSettings(db: PrismaClient) {
 export function deliveryFeeFor(
   method: DeliveryMethod,
   settings: { standardDeliveryFee: Decimal; pickupFee: Decimal },
+  /** Zone-specific standard fee overriding the global default. */
+  standardFeeOverride?: Decimal,
 ): Decimal {
-  if (method === 'EXPRESS') return naira(settings.standardDeliveryFee.mul(2));
+  const standardFee = standardFeeOverride ?? settings.standardDeliveryFee;
+  if (method === 'EXPRESS') return naira(standardFee.mul(2));
   if (method === 'STORE_PICKUP') return naira(settings.pickupFee);
-  return naira(settings.standardDeliveryFee);
+  return naira(standardFee);
+}
+
+/** Standard fee for a state: an active delivery-zone row wins over the global fee. */
+async function resolveStandardFee(
+  db: PrismaClient | Parameters<Parameters<PrismaClient['$transaction']>[0]>[0],
+  settings: { standardDeliveryFee: Decimal },
+  state: string | undefined,
+) {
+  if (!state) return undefined;
+  const zone = await db.deliveryZone.findUnique({ where: { state } });
+  return zone?.isActive ? new Decimal(zone.deliveryFee) : undefined;
+}
+
+const DELIVERY_METHOD_ENABLED: Record<
+  DeliveryMethod,
+  'standardDeliveryEnabled' | 'expressDeliveryEnabled' | 'storePickupEnabled'
+> = {
+  STANDARD: 'standardDeliveryEnabled',
+  EXPRESS: 'expressDeliveryEnabled',
+  STORE_PICKUP: 'storePickupEnabled',
+};
+
+/**
+ * Validate a coupon against its limits and compute the discount on the
+ * product subtotal (never exceeding it, capped by maxDiscountAmount).
+ */
+async function resolveCoupon(
+  db: PrismaClient,
+  code: string,
+  userId: string | null,
+  subtotal: Decimal,
+): Promise<{ couponId: string; code: string; discountAmount: Decimal; failure?: undefined }> {
+  const found = await db.coupon.findUnique({ where: { code: code.toUpperCase() } });
+  const now = new Date();
+  const invalid = (why: string): never => {
+    throw HttpError.badRequest(`Coupon ${code.toUpperCase()}: ${why}`);
+  };
+  if (!found || !found.isActive) invalid('invalid or inactive');
+  const coupon = found!;
+  if (coupon.startsAt > now) invalid('not yet active');
+  if (coupon.endsAt && coupon.endsAt <= now) invalid('expired');
+  if (coupon.usageLimit !== null && coupon.timesRedeemed >= coupon.usageLimit) {
+    invalid('usage limit reached');
+  }
+  if (coupon.minOrderAmount !== null && subtotal.lt(coupon.minOrderAmount)) {
+    invalid(`requires a minimum order of ₦${new Decimal(coupon.minOrderAmount).toFixed(2)}`);
+  }
+  if (coupon.usageLimitPerUser !== null) {
+    if (!userId) invalid('requires signing in');
+    const used = await db.couponRedemption.count({ where: { couponId: coupon.id, userId } });
+    if (used >= coupon.usageLimitPerUser) invalid('per-customer usage limit reached');
+  }
+  const value = new Decimal(coupon.value);
+  let discount = coupon.type === 'PERCENTAGE' ? naira(subtotal.mul(value).div(100)) : naira(value);
+  if (coupon.maxDiscountAmount !== null) {
+    discount = Decimal.min(discount, new Decimal(coupon.maxDiscountAmount));
+  }
+  discount = Decimal.min(discount, naira(subtotal)); // never exceed the eligible value
+  return { couponId: coupon.id, code: coupon.code, discountAmount: discount };
 }
 
 export function deliveryEstimateFor(
@@ -50,10 +112,10 @@ export function deliveryEstimateFor(
   return settings.standardDeliveryEstimate;
 }
 
-/** Unique, hard-to-guess order number: BR-<year>-<random 7 digits>. */
-async function generateOrderNumber(db: PrismaClient): Promise<string> {
+/** Unique, hard-to-guess order number: <prefix>-<year>-<random 7 digits>. */
+async function generateOrderNumber(db: PrismaClient, prefix: string): Promise<string> {
   for (let i = 0; i < 10; i++) {
-    const candidate = `BR-${new Date().getFullYear()}-${randomInt(0, 9_999_999).toString().padStart(7, '0')}`;
+    const candidate = `${prefix}-${new Date().getFullYear()}-${randomInt(0, 9_999_999).toString().padStart(7, '0')}`;
     const exists = await db.order.findUnique({ where: { orderNumber: candidate } });
     if (!exists) return candidate;
   }
@@ -74,7 +136,12 @@ export function createCheckoutService(deps: CheckoutDeps) {
    * Server-side checkout quote: cart prices + delivery fee + COD commitment
    * breakdown. Never accepts any amounts from the client.
    */
-  async function getQuote(cartId: string, deliveryMethod: DeliveryMethod) {
+  async function getQuote(
+    cartId: string,
+    input: { deliveryMethod: DeliveryMethod; state?: string; couponCode?: string },
+    userId: string | null = null,
+  ) {
+    const { deliveryMethod, state, couponCode } = input;
     const cart = await db.cart.findUnique({
       where: { id: cartId },
       include: {
@@ -87,7 +154,8 @@ export function createCheckoutService(deps: CheckoutDeps) {
     });
     if (!cart) throw HttpError.notFound('Cart not found');
     const settings = await getSettings(db);
-    const deliveryFee = deliveryFeeFor(deliveryMethod, settings);
+    const zoneFee = await resolveStandardFee(db, settings, state);
+    const deliveryFee = deliveryFeeFor(deliveryMethod, settings, zoneFee);
 
     // Re-price each line server-side (same rules as the cart view).
     const productQuantities = new Map<string, number>();
@@ -113,7 +181,21 @@ export function createCheckoutService(deps: CheckoutDeps) {
         inStock: available >= item.quantity,
       };
     });
-    const total = naira(subtotal.add(deliveryFee));
+    // Optional coupon preview — a bad code reports the error rather than failing.
+    let coupon: { code: string; discountAmount: string } | null = null;
+    let couponError: string | null = null;
+    let discountTotal = new Decimal(0);
+    if (couponCode) {
+      try {
+        const resolved = await resolveCoupon(db, couponCode, userId, subtotal);
+        coupon = { code: resolved.code, discountAmount: resolved.discountAmount.toFixed(2) };
+        discountTotal = resolved.discountAmount;
+      } catch (e) {
+        couponError = e instanceof HttpError ? e.message : 'Invalid coupon';
+      }
+    }
+    const discountedSubtotal = subtotal.sub(discountTotal);
+    const total = naira(discountedSubtotal.add(deliveryFee));
 
     const commitmentPercent = settings.podCommitmentFeePercent
       ? new Decimal(settings.podCommitmentFeePercent)
@@ -128,9 +210,17 @@ export function createCheckoutService(deps: CheckoutDeps) {
       items,
       itemCount: items.reduce((n, i) => n + i.quantity, 0),
       subtotal: naira(subtotal).toFixed(2),
+      discountTotal: discountTotal.toFixed(2),
+      coupon,
+      couponError,
       deliveryMethod,
       deliveryEstimate: deliveryEstimateFor(deliveryMethod, settings),
       deliveryFee: deliveryFee.toFixed(2),
+      deliveryMethods: {
+        STANDARD: settings.standardDeliveryEnabled,
+        EXPRESS: settings.expressDeliveryEnabled,
+        STORE_PICKUP: settings.storePickupEnabled,
+      },
       total: total.toFixed(2),
       currency: 'NGN',
       valid: items.length > 0 && items.every((i) => i.meetsMinimumQuantity && i.inStock),
@@ -227,6 +317,9 @@ export function createCheckoutService(deps: CheckoutDeps) {
     if (input.paymentOption === 'FULL_ONLINE' && !settings.fullOnlinePaymentEnabled) {
       throw HttpError.badRequest('Online payment is currently disabled');
     }
+    if (!settings[DELIVERY_METHOD_ENABLED[input.deliveryMethod]]) {
+      throw HttpError.badRequest('This delivery method is currently unavailable');
+    }
 
     // Price the cart server-side.
     const productQuantities = new Map<string, number>();
@@ -273,8 +366,22 @@ export function createCheckoutService(deps: CheckoutDeps) {
       });
     }
 
-    const deliveryFee = deliveryFeeFor(input.deliveryMethod, settings);
-    const total = naira(subtotal.add(deliveryFee));
+    const zoneFee = await resolveStandardFee(
+      db,
+      settings,
+      shippingAddress.state as string | undefined,
+    );
+    const deliveryFee = deliveryFeeFor(input.deliveryMethod, settings, zoneFee);
+
+    // Coupon — validated and priced server-side only.
+    let coupon: { couponId: string; code: string; discountAmount: Decimal } | null = null;
+    let discountTotal = new Decimal(0);
+    if (input.couponCode) {
+      coupon = await resolveCoupon(db, input.couponCode, user?.id ?? null, subtotal);
+      discountTotal = coupon.discountAmount;
+    }
+    const discountedSubtotal = naira(subtotal.sub(discountTotal));
+    const total = naira(discountedSubtotal.add(deliveryFee));
 
     // COD commitment fee — percentage from settings only, and never silently
     // raised to the provider minimum.
@@ -297,7 +404,7 @@ export function createCheckoutService(deps: CheckoutDeps) {
       amountDueOnDelivery = naira(total.sub(commitmentFeeAmount));
     }
 
-    const orderNumber = await generateOrderNumber(db);
+    const orderNumber = await generateOrderNumber(db, settings.orderNumberPrefix || 'BR');
     const rawAccessToken = user ? null : generateToken();
     const reservationExpiry = new Date(Date.now() + deps.checkoutTtlMinutes * 60_000);
     const paymentReference = `${orderNumber}-${input.paymentOption === 'PAY_ON_DELIVERY' ? 'COMMIT' : 'FULL'}-1`;
@@ -333,6 +440,8 @@ export function createCheckoutService(deps: CheckoutDeps) {
           phone: input.contact.phone,
           paymentOption: input.paymentOption,
           subtotal,
+          discountTotal,
+          couponId: coupon?.couponId ?? null,
           deliveryFee,
           total,
           commitmentFeePercent,
@@ -370,6 +479,22 @@ export function createCheckoutService(deps: CheckoutDeps) {
         where: { id: { in: reservationIds } },
         data: { orderId: created.id },
       });
+
+      // Record the redemption and consume one use — all inside the same tx.
+      if (coupon) {
+        await tx.couponRedemption.create({
+          data: {
+            couponId: coupon.couponId,
+            orderId: created.id,
+            userId: user?.id ?? null,
+            discountAmount: discountTotal,
+          },
+        });
+        await tx.coupon.update({
+          where: { id: coupon.couponId },
+          data: { timesRedeemed: { increment: 1 } },
+        });
+      }
       return created;
     });
 
