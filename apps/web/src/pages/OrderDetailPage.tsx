@@ -1,8 +1,10 @@
 import { Link, useParams } from 'react-router-dom';
 import { useOrder } from '@/features/orders/use-orders';
 import { OrderStatusBadge, OrderSummaryCard, OrderTimeline } from '@/components/OrderDetail';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 export function OrderDetailPage() {
+  usePageMeta('Order', undefined, true);
   const { orderNumber } = useParams();
   const { data: order, isLoading, isError } = useOrder(orderNumber!);
 

@@ -3,9 +3,11 @@ import { useSearchParams } from 'react-router-dom';
 import { useTrackOrder } from '@/features/orders/use-orders';
 import { OrderStatusBadge, OrderSummaryCard, OrderTimeline } from '@/components/OrderDetail';
 import { ApiClientError } from '@/lib/api-client';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 /** Guest order tracking — needs the order number plus the access token issued at checkout. */
 export function TrackOrderPage() {
+  usePageMeta('Track your order', 'Check the status of a BubbleRush order.');
   const [params] = useSearchParams();
   const [orderNumber, setOrderNumber] = useState(params.get('orderNumber') ?? '');
   const [token, setToken] = useState(params.get('token') ?? '');

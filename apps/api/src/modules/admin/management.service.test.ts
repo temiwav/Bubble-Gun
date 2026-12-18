@@ -11,7 +11,7 @@ const adminUser = { id: 'admin-1', role: 'ADMIN' } as User;
 describe('resolveDateRange', () => {
   it('resolves today/7d/30d/month without client dates', () => {
     for (const range of ['today', '7d', '30d', 'month'] as const) {
-      const { from, to } = resolveDateRange({ range, page: 1, pageSize: 20 });
+      const { from, to } = resolveDateRange({ range });
       expect(from.getTime()).toBeLessThan(to.getTime());
     }
   });
@@ -20,21 +20,17 @@ describe('resolveDateRange', () => {
       range: 'custom',
       from: '2026-01-01',
       to: '2026-01-31',
-      page: 1,
-      pageSize: 20,
     });
     expect(from.toISOString()).toContain('2026-01-01');
     expect(to.getTime()).toBeGreaterThan(from.getTime());
   });
   it('rejects custom without dates and inverted ranges', () => {
-    expect(() => resolveDateRange({ range: 'custom', page: 1, pageSize: 20 })).toThrow(HttpError);
+    expect(() => resolveDateRange({ range: 'custom' })).toThrow(HttpError);
     expect(() =>
       resolveDateRange({
         range: 'custom',
         from: '2026-02-01',
         to: '2026-01-01',
-        page: 1,
-        pageSize: 20,
       }),
     ).toThrow(HttpError);
   });
@@ -218,7 +214,10 @@ describe('staff role changes', () => {
 
 describe('inventory adjustments', () => {
   it('rejects adjustments that would take stock below zero', async () => {
-    const db = { $queryRaw: async () => [] } as unknown as PrismaClient;
+    const db = {
+      productVariant: { findUnique: async () => ({ id: 'v1', isActive: true }) },
+      $queryRaw: async () => [],
+    } as unknown as PrismaClient;
     const svc = createManagementService({ db });
     await expect(
       svc.adjustInventory('v1', { delta: -50, reason: 'DAMAGED' }, 'admin-1'),
@@ -250,8 +249,6 @@ describe('reports', () => {
     const { csv, filename } = await svc.getReport({
       report: 'payments',
       range: '30d',
-      page: 1,
-      pageSize: 20,
     });
     expect(filename).toContain('payments');
     expect(csv).toContain('reference,order,provider');

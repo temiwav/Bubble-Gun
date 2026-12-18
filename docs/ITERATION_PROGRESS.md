@@ -228,3 +228,59 @@ quantity_reserved` checks inside the order transaction, `CHECKOUT_SESSION_TTL_MI
 - Reservation expiry sweep (`releaseExpiredReservations`) exists but has no
   scheduled runner yet — call it from a cron/queue in Iteration 4.
 - Refund endpoints (`/admin/refunds`) deferred to Iteration 4.
+
+## Iteration 4 — Admin Dashboard & Business Management
+
+**Status:** Complete. Branch `iteration-4`, commit `9b15d96`.
+
+### Delivered
+
+- Schema: `MANAGER` role, `InventoryMovement`, `DeliveryZone`, refund review fields
+  (`reviewNote`, `reviewedAt`, `reviewedById`), StoreSettings additions (method toggles,
+  pickup info, notification prefs, order prefix, business address, logo URL).
+- `requirePerm()` feature-level permissions layered on the role hierarchy;
+  last-admin protection, self-edit protection, session revocation on demotion.
+- Admin services + routes under `/api/v1/admin`: dashboard (gross sales, collected,
+  COD outstanding, refunds, order status counts, trends, best sellers — all real
+  aggregates), inventory + immutable movement history, customers (never exposes
+  password hashes/tokens), staff (create/role/deactivate), promotions (discounts +
+  coupons), finance/payments detail, refund request/review workflow (provider
+  refunds via Bachs `POST /v1/refunds`; never auto-success), audit log reader
+  (MANAGER+), business settings (ADMIN), delivery zones (MANAGER+).
+- Checkout: delivery-zone fee resolution, method toggles, configurable order
+  prefix, coupon validation + redemption inside the order transaction — the
+  discount is always computed server-side.
+- Web: `AdminLayout` sidebar + dashboard, inventory, customers, promotions,
+  finance, refunds, reports (CSV links), staff, audit logs, settings, delivery
+  pages; coupon field at checkout.
+
+### Verification
+
+| Check            | Result                                                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`      | Pass (2 pre-existing warnings)                                                                                                         |
+| `pnpm typecheck` | Pass (all packages)                                                                                                                    |
+| `pnpm test`      | 111 pass (24 new: coupons, zones, refunds, staff, CSV)                                                                                 |
+| `pnpm build`     | Pass                                                                                                                                   |
+| Live API         | All new admin GETs 200; STAFF blocked from staff/audit/payments/refunds/business (403); last-admin + self-edit protections unit-tested |
+
+### Outstanding
+
+- Real Bachs sandbox credentials still needed for live payment/refund verification.
+
+## Iteration 5 — Final QA, Security Audit & Production Prep
+
+**Status:** Complete. Branch `iteration-5`.
+
+- Dependency fixes: `react-router-dom` 6.30.6 → 7.18.5 (patched advisories),
+  `zod` 3 → 4.6.6 (patched); Prisma 6.19.3 transitive deps (`deepmerge-ts`,
+  `effect`) flagged but only fixable via the Prisma 7 breaking upgrade — deferred.
+- Reservation-expiry sweep wired in-process (`RESERVATION_SWEEP_INTERVAL_MS`,
+  default 60 s) — closes the Iteration 3 open defect.
+- `adjustInventory` now 404s unknown variants instead of a misleading 409.
+- SEO: per-page `usePageMeta` titles/descriptions + `noindex` on private pages,
+  Open Graph tags, `robots.txt`, `sitemap.xml`, product JSON-LD.
+- Performance: admin pages code-split with `React.lazy` (each ≤ ~10 kB).
+- Playwright `admin.spec.ts`: 7/7 pass, 15 screenshots (`screenshots/iteration-5/`).
+- `docs/DEPLOYMENT.md` rewritten: full env reference, production topology,
+  backup/restore/DR, Bachs go-live checklist, CI notes.

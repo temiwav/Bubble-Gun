@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { HttpError } from '../../lib/http-error.js';
+import { PRODUCT_INCLUDE, summarizeProduct } from '../catalogue/catalogue.service.js';
 
 export function createWishlistService(db: PrismaClient) {
   async function getOrCreateWishlist(userId: string) {
@@ -33,18 +34,12 @@ export function createWishlistService(db: PrismaClient) {
         items: {
           orderBy: { createdAt: 'desc' },
           include: {
-            product: {
-              include: {
-                images: { orderBy: { sortOrder: 'asc' }, take: 1 },
-                priceTiers: { orderBy: { minQuantity: 'asc' } },
-                variants: { where: { isActive: true }, orderBy: { createdAt: 'asc' } },
-              },
-            },
+            product: { include: PRODUCT_INCLUDE },
           },
         },
       },
     });
-    return wishlist?.items.map((item) => item.product) ?? [];
+    return wishlist?.items.map((item) => summarizeProduct(item.product)) ?? [];
   }
 
   /** Merge a guest (localStorage) wishlist into the user's persisted wishlist on login. */

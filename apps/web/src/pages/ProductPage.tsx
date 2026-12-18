@@ -4,10 +4,12 @@ import { formatNaira } from '@bubblerush/shared';
 import { useProduct } from '@/features/catalogue/use-catalogue';
 import { useAddToCart } from '@/features/cart/use-cart';
 import { useToggleWishlist } from '@/features/wishlist/use-wishlist';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 export function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
   const { data: product, isLoading, isError } = useProduct(slug);
+  usePageMeta(product?.name, product?.description ?? undefined);
   const [variantId, setVariantId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [imageIndex, setImageIndex] = useState(0);
@@ -38,9 +40,23 @@ export function ProductPage() {
   const belowMin = quantity < product.minOrderQuantity;
   const nextTier = product.priceTiers.find((t) => t.minQuantity > 0 && t.minQuantity > quantity);
   const activeImage = images[Math.min(imageIndex, images.length - 1)];
+  const jsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    description: product.description ?? product.name,
+    image: activeImage ? [new URL(activeImage.url, window.location.origin).href] : undefined,
+    offers: {
+      '@type': 'Offer',
+      priceCurrency: 'NGN',
+      price: unitPrice,
+      availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    },
+  });
 
   return (
     <div className="grid gap-10 lg:grid-cols-2">
+      <script type="application/ld+json">{jsonLd}</script>
       <div className="flex flex-col gap-3">
         <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 bg-white/5">
           {activeImage ? (

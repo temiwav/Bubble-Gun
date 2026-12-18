@@ -40,6 +40,12 @@ const envSchema = z.object({
   WEB_BASE_URL: z.string().url().default('http://localhost:5173'),
   /** How long checkout sessions / inventory reservations stay valid, in minutes. */
   CHECKOUT_SESSION_TTL_MINUTES: z.coerce.number().int().min(15).max(1440).default(60),
+  /**
+   * Interval (ms) for the in-process sweep that expires stale payments and
+   * releases their inventory reservations. Set 0 to disable (e.g. when a
+   * dedicated scheduler calls an equivalent job). Runs on every API replica.
+   */
+  RESERVATION_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).max(3_600_000).default(60_000),
   /** Guest order access-token lifetime in days. */
   GUEST_ORDER_TOKEN_DAYS: z.coerce.number().int().min(1).max(90).default(30),
 });

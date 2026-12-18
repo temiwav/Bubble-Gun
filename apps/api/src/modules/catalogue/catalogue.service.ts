@@ -3,7 +3,7 @@ import { Decimal } from '@prisma/client/runtime/library';
 import type { ProductListQuery } from '@bubblerush/shared';
 import { HttpError } from '../../lib/http-error.js';
 
-const PRODUCT_INCLUDE = {
+export const PRODUCT_INCLUDE = {
   category: { select: { id: true, name: true, slug: true } },
   images: { orderBy: { sortOrder: 'asc' as const } },
   priceTiers: { orderBy: { minQuantity: 'asc' as const } },
@@ -14,9 +14,9 @@ const PRODUCT_INCLUDE = {
   },
 } satisfies Prisma.ProductInclude;
 
-type ProductWithIncludes = Prisma.ProductGetPayload<{ include: typeof PRODUCT_INCLUDE }>;
+export type ProductWithIncludes = Prisma.ProductGetPayload<{ include: typeof PRODUCT_INCLUDE }>;
 
-function summarize(product: ProductWithIncludes) {
+export function summarizeProduct(product: ProductWithIncludes) {
   const lowestTier = product.priceTiers.at(-1);
   const stockAvailable = product.variants.reduce(
     (sum, v) =>
@@ -106,7 +106,7 @@ export function createCatalogueService(db: PrismaClient) {
     ]);
 
     return {
-      items: products.map(summarize),
+      items: products.map(summarizeProduct),
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -118,7 +118,7 @@ export function createCatalogueService(db: PrismaClient) {
     const product = await db.product.findUnique({ where: { slug }, include: PRODUCT_INCLUDE });
     if (!product || product.status !== 'ACTIVE') throw HttpError.notFound('Product not found');
     return {
-      ...summarize(product),
+      ...summarizeProduct(product),
       variants: product.variants.map((v) => ({
         id: v.id,
         sku: v.sku,

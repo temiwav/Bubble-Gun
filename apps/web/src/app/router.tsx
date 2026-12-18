@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { HomePage } from '@/pages/HomePage';
@@ -9,26 +10,62 @@ import { PaymentResultPage } from '@/pages/PaymentResultPage';
 import { PaymentSimulatorPage } from '@/pages/PaymentSimulatorPage';
 import { OrderDetailPage } from '@/pages/OrderDetailPage';
 import { TrackOrderPage } from '@/pages/TrackOrderPage';
-import { AdminOrdersPage } from '@/pages/admin/AdminOrdersPage';
-import { AdminOrderDetailPage } from '@/pages/admin/AdminOrderDetailPage';
+const AdminOrdersPage = lazy(() =>
+  import('@/pages/admin/AdminOrdersPage').then((m) => ({ default: m.AdminOrdersPage })),
+);
+const AdminOrderDetailPage = lazy(() =>
+  import('@/pages/admin/AdminOrderDetailPage').then((m) => ({ default: m.AdminOrderDetailPage })),
+);
 import { WishlistPage } from '@/pages/WishlistPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { RegisterPage } from '@/pages/RegisterPage';
 import { AccountPage } from '@/pages/AccountPage';
 import { OrdersPage } from '@/pages/OrdersPage';
-import { AdminProductsPage } from '@/pages/admin/AdminProductsPage';
-import { AdminProductEditPage } from '@/pages/admin/AdminProductEditPage';
-import { AdminCategoriesPage } from '@/pages/admin/AdminCategoriesPage';
-import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage';
-import { AdminInventoryPage } from '@/pages/admin/AdminInventoryPage';
-import { AdminCustomersPage, AdminCustomerDetailPage } from '@/pages/admin/AdminCustomersPage';
-import { AdminPromotionsPage } from '@/pages/admin/AdminPromotionsPage';
-import { AdminFinancePage } from '@/pages/admin/AdminFinancePage';
-import { AdminRefundsPage } from '@/pages/admin/AdminRefundsPage';
-import { AdminReportsPage } from '@/pages/admin/AdminReportsPage';
-import { AdminStaffPage } from '@/pages/admin/AdminStaffPage';
-import { AdminAuditLogsPage } from '@/pages/admin/AdminAuditLogsPage';
-import { AdminSettingsPage, AdminDeliveryPage } from '@/pages/admin/AdminSettingsPage';
+const AdminProductsPage = lazy(() =>
+  import('@/pages/admin/AdminProductsPage').then((m) => ({ default: m.AdminProductsPage })),
+);
+const AdminProductEditPage = lazy(() =>
+  import('@/pages/admin/AdminProductEditPage').then((m) => ({ default: m.AdminProductEditPage })),
+);
+const AdminCategoriesPage = lazy(() =>
+  import('@/pages/admin/AdminCategoriesPage').then((m) => ({ default: m.AdminCategoriesPage })),
+);
+const AdminDashboardPage = lazy(() =>
+  import('@/pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
+);
+const AdminInventoryPage = lazy(() =>
+  import('@/pages/admin/AdminInventoryPage').then((m) => ({ default: m.AdminInventoryPage })),
+);
+const AdminCustomersPage = lazy(() =>
+  import('@/pages/admin/AdminCustomersPage').then((m) => ({ default: m.AdminCustomersPage })),
+);
+const AdminCustomerDetailPage = lazy(() =>
+  import('@/pages/admin/AdminCustomersPage').then((m) => ({ default: m.AdminCustomerDetailPage })),
+);
+const AdminPromotionsPage = lazy(() =>
+  import('@/pages/admin/AdminPromotionsPage').then((m) => ({ default: m.AdminPromotionsPage })),
+);
+const AdminFinancePage = lazy(() =>
+  import('@/pages/admin/AdminFinancePage').then((m) => ({ default: m.AdminFinancePage })),
+);
+const AdminRefundsPage = lazy(() =>
+  import('@/pages/admin/AdminRefundsPage').then((m) => ({ default: m.AdminRefundsPage })),
+);
+const AdminReportsPage = lazy(() =>
+  import('@/pages/admin/AdminReportsPage').then((m) => ({ default: m.AdminReportsPage })),
+);
+const AdminStaffPage = lazy(() =>
+  import('@/pages/admin/AdminStaffPage').then((m) => ({ default: m.AdminStaffPage })),
+);
+const AdminAuditLogsPage = lazy(() =>
+  import('@/pages/admin/AdminAuditLogsPage').then((m) => ({ default: m.AdminAuditLogsPage })),
+);
+const AdminSettingsPage = lazy(() =>
+  import('@/pages/admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage })),
+);
+const AdminDeliveryPage = lazy(() =>
+  import('@/pages/admin/AdminSettingsPage').then((m) => ({ default: m.AdminDeliveryPage })),
+);
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { useMe } from '@/features/auth/use-auth';
@@ -72,7 +109,11 @@ export const router = createBrowserRouter([
         element: <RequireStaff />,
         children: [
           {
-            element: <AdminLayout />,
+            element: (
+              <Suspense fallback={<p className="py-24 text-center text-white/60">Loading…</p>}>
+                <AdminLayout />
+              </Suspense>
+            ),
             children: [
               { path: '/admin', element: <AdminDashboardPage /> },
               { path: '/admin/products', element: <AdminProductsPage /> },

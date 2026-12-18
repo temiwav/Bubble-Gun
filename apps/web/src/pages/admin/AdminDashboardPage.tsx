@@ -74,12 +74,12 @@ export function AdminDashboardPage() {
               <div className="flex h-40 items-end gap-1">
                 {data.salesTrend.map((d) => {
                   const max = Math.max(...data.salesTrend.map((x) => Number(x.revenue)), 1);
-                  const h = Math.max(4, Math.round((Number(d.revenue) / max) * 100));
+                  const h = Math.max(4, Math.round((Number(d.revenue) / max) * 150));
                   return (
-                    <div key={d.day} className="group flex-1">
+                    <div key={d.day} className="group flex h-full flex-1 items-end">
                       <div
                         className="w-full rounded-t bg-brand-gradient opacity-70 transition group-hover:opacity-100"
-                        style={{ height: `${h}%` }}
+                        style={{ height: `${h}px` }}
                         title={`${new Date(d.day).toLocaleDateString()}: ${formatNaira(d.revenue)} (${d.orders} orders)`}
                       />
                     </div>

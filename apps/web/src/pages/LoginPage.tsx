@@ -2,11 +2,13 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiClientError } from '@/lib/api-client';
 import { useLogin } from '@/features/auth/use-auth';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 const inputClass =
   'w-full rounded-lg border border-white/15 bg-white/5 px-4 py-2.5 text-white placeholder:text-white/40 focus:border-brand-aqua-400 focus:outline-none';
 
 export function LoginPage() {
+  usePageMeta('Sign in', 'Sign in to your BubbleRush account.');
   const navigate = useNavigate();
   const login = useLogin();
   const [email, setEmail] = useState('');

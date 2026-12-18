@@ -5,8 +5,10 @@ import type { ProductDetail } from '@/lib/types';
 import { useRemoveFromWishlist, useWishlist } from '@/features/wishlist/use-wishlist';
 import { useAddToCart } from '@/features/cart/use-cart';
 import { useMe } from '@/features/auth/use-auth';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 export function WishlistPage() {
+  usePageMeta('Wishlist', undefined, true);
   const { data: items, isLoading } = useWishlist();
   const { data: me } = useMe();
   const addToCart = useAddToCart();

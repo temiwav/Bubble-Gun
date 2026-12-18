@@ -542,6 +542,8 @@ export function createManagementService(deps: ManagementDeps) {
 
   /** Atomic stock adjustment + immutable movement record + audit, in one tx. */
   async function adjustInventory(variantId: string, input: InventoryAdjustInput, actorId: string) {
+    const variant = await db.productVariant.findUnique({ where: { id: variantId } });
+    if (!variant) throw HttpError.notFound('Variant not found');
     const updated = await db.$queryRaw<{ quantity_on_hand: number }[]>`
       UPDATE inventory
       SET quantity_on_hand = quantity_on_hand + ${input.delta}, updated_at = NOW()

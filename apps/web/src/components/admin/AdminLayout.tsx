@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useMe } from '@/features/auth/use-auth';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 const NAV = [
   { to: '/admin', label: 'Dashboard', end: true },
@@ -45,6 +46,7 @@ function Links({ onNavigate }: { onNavigate?: () => void }) {
 
 /** Shared admin shell: sidebar on desktop, collapsible top bar on mobile. */
 export function AdminLayout() {
+  usePageMeta('Admin', undefined, true);
   const [open, setOpen] = useState(false);
   const { data: me } = useMe();
   return (

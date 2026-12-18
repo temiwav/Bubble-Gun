@@ -62,7 +62,7 @@ test.describe('storefront shopping journey', () => {
     await page.getByLabel('First name').fill('E2E');
     await page.getByLabel('Last name').fill('Tester');
     await page.getByLabel('Email').fill(email);
-    await page.getByLabel('Password', { exact: true }).fill('Passw0rd!e2e');
+    await page.getByLabel('Password', { exact: false }).fill('Passw0rd!e2e');
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page).toHaveURL('/');
 

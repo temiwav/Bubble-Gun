@@ -2,6 +2,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useSimulatePayment } from '@/features/checkout/use-checkout';
 import { ApiClientError } from '@/lib/api-client';
 import { useState } from 'react';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 /**
  * Development-only page that stands in for the hosted Bachs checkout. It calls
@@ -9,6 +10,7 @@ import { useState } from 'react';
  * webhook. This page is meaningless when PAYMENT_PROVIDER=bachs.
  */
 export function PaymentSimulatorPage() {
+  usePageMeta('Payment simulator', undefined, true);
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const reference = params.get('reference');

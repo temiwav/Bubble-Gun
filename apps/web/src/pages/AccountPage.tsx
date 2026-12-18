@@ -3,11 +3,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiPatch, apiPost } from '@/lib/api-client';
 import type { Address } from '@/lib/types';
 import { useAddresses, useMe, useUpdateProfile } from '@/features/auth/use-auth';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 const inputClass =
   'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/40 focus:border-brand-aqua-400 focus:outline-none';
 
 export function AccountPage() {
+  usePageMeta('Account', undefined, true);
   const { data: me, isLoading } = useMe();
   const { data: addresses } = useAddresses(Boolean(me));
   const updateProfile = useUpdateProfile();

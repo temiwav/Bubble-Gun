@@ -5,8 +5,8 @@
 Wholesale-focused e-commerce platform for bubble guns, bubble blasters, bubble machines and party
 products, for individual customers and bulk buyers, priced in Naira (₦).
 
-> **Status:** Iteration 2 — storefront, authentication, shopping and admin catalogue are live.
-> Checkout, payments and the admin transaction dashboard land in later iterations. See
+> **Status:** Iterations 1–5 complete — storefront, checkout, Bachs payments, COD,
+> order fulfilment and the full admin/business-management system are live. See
 > [docs/ITERATION_PROGRESS.md](docs/ITERATION_PROGRESS.md).
 
 ## Stack

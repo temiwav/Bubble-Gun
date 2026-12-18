@@ -94,6 +94,25 @@ export function createApp(deps: AppDeps): Express {
   const orders = createOrdersService(db, notifications);
   const management = createManagementService({ db, provider });
 
+  // Scheduled sweep: expire stale payments and release their stock reservations
+  // so abandoned checkouts cannot hold inventory forever. unref() keeps it from
+  // blocking shutdown/tests. Disable with RESERVATION_SWEEP_INTERVAL_MS=0.
+  if (env.RESERVATION_SWEEP_INTERVAL_MS > 0) {
+    let sweeping = false;
+    const timer = setInterval(() => {
+      if (sweeping) return;
+      sweeping = true;
+      payments
+        .releaseExpiredReservations()
+        .then((n) => n > 0 && deps.logger.info({ expired: n }, 'Released expired reservations'))
+        .catch((e) => deps.logger.error({ err: e }, 'Reservation sweep failed'))
+        .finally(() => {
+          sweeping = false;
+        });
+    }, env.RESERVATION_SWEEP_INTERVAL_MS);
+    timer.unref();
+  }
+
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 

@@ -2,8 +2,10 @@ import { Link } from 'react-router-dom';
 import { formatNaira } from '@bubblerush/shared';
 import { useCart, useRemoveCartItem, useUpdateCartItem } from '@/features/cart/use-cart';
 import { useMe } from '@/features/auth/use-auth';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 export function CartPage() {
+  usePageMeta('Cart', undefined, true);
   const { data: cart, isLoading } = useCart();
   const updateItem = useUpdateCartItem();
   const removeItem = useRemoveCartItem();

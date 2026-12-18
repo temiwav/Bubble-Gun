@@ -3,8 +3,10 @@ import { BRAND } from '@bubblerush/shared';
 import { Catalogue } from '@/components/Catalogue';
 import { ProductCard } from '@/components/ProductCard';
 import { useProducts } from '@/features/catalogue/use-catalogue';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 export function HomePage() {
+  usePageMeta('Home', 'Wholesale bubble guns, machines & party supplies across Nigeria.');
   const { data: featured } = useProducts({
     featured: true,
     sort: 'featured',

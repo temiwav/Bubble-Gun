@@ -6,6 +6,7 @@ import { useCheckoutQuote, useCreateOrder } from '@/features/checkout/use-checko
 import { useAddresses, useMe } from '@/features/auth/use-auth';
 import { ApiClientError } from '@/lib/api-client';
 import type { DeliveryMethod, PaymentOption } from '@/lib/types';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 const inputCls =
   'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/40 focus:border-brand-aqua-400 focus:outline-none';
@@ -18,6 +19,7 @@ const DELIVERY_LABELS: Record<DeliveryMethod, string> = {
 };
 
 export function CheckoutPage() {
+  usePageMeta('Checkout', undefined, true);
   const { data: cart, isLoading: cartLoading } = useCart();
   const { data: me } = useMe();
   const { data: addresses } = useAddresses(Boolean(me));

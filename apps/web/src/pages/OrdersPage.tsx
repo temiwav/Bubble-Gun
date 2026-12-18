@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import { formatNaira } from '@bubblerush/shared';
 import { useOrders } from '@/features/orders/use-orders';
 import { OrderStatusBadge } from '@/components/OrderDetail';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 export function OrdersPage() {
+  usePageMeta('My orders', undefined, true);
   const [page, setPage] = useState(1);
   const { data, isLoading } = useOrders(page);
 

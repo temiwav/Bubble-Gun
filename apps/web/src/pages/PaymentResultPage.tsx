@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { usePaymentStatus } from '@/features/checkout/use-checkout';
 import type { PaymentStatusView } from '@/lib/types';
+import { usePageMeta } from '@/lib/use-page-meta';
 
 /**
  * Payment landing page. A browser redirect is NEVER treated as proof of
@@ -8,6 +9,7 @@ import type { PaymentStatusView } from '@/lib/types';
  * verified Bachs webhook has run.
  */
 export function PaymentResultPage() {
+  usePageMeta('Payment', undefined, true);
   const [params] = useSearchParams();
   const orderNumber = params.get('order');
   const cancelled = params.get('cancelled') === '1';
