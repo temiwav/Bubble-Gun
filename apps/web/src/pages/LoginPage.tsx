@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ApiClientError } from '@/lib/api-client';
 import { useLogin } from '@/features/auth/use-auth';
 import { usePageMeta } from '@/lib/use-page-meta';
+import { GoogleSignInButton } from '@/components/GoogleButton';
 
 const inputClass =
   'w-full rounded-lg border border-white/15 bg-white/5 px-4 py-2.5 text-white placeholder:text-white/40 focus:border-brand-aqua-400 focus:outline-none';
@@ -31,6 +32,9 @@ export function LoginPage() {
   return (
     <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-white/5 p-8">
       <h1 className="font-display text-3xl font-extrabold">Sign in</h1>
+      <div className="mt-6">
+        <GoogleSignInButton onError={setError} onSuccess={() => navigate('/')} />
+      </div>
       <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
         <label className="flex flex-col gap-1 text-sm text-white/80">
           Email
@@ -67,12 +71,17 @@ export function LoginPage() {
           {login.isPending ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
-      <p className="mt-4 text-sm text-white/60">
-        No account?{' '}
-        <Link to="/register" className="text-brand-aqua-300 hover:underline">
-          Register
+      <div className="mt-4 flex items-center justify-between text-sm text-white/60">
+        <span>
+          No account?{' '}
+          <Link to="/register" className="text-brand-aqua-300 hover:underline">
+            Register
+          </Link>
+        </span>
+        <Link to="/forgot-password" className="text-brand-aqua-300 hover:underline">
+          Forgot password?
         </Link>
-      </p>
+      </div>
     </div>
   );
 }

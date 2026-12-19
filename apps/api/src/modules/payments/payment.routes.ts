@@ -53,11 +53,15 @@ export function createPaymentsRouter(
 }
 
 /** Raw-body webhook router for Bachs. */
-export function createWebhookRouter(payments: PaymentService): Router {
+export function createWebhookRouter(
+  payments: PaymentService,
+  onWebhookReceived?: () => void,
+): Router {
   const router = Router();
   router.post('/bachs', async (req, res) => {
     const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body ?? {}));
     const result = await payments.handleWebhook(raw, req.headers);
+    onWebhookReceived?.();
     res.status(result.status).json({ data: result });
   });
   return router;

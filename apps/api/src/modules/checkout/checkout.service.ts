@@ -509,6 +509,7 @@ export function createCheckoutService(deps: CheckoutDeps) {
         expiresAt: reservationExpiry,
       },
     });
+    await deps.provider.refreshCredentials?.();
     const session = await deps.provider.createCheckoutSession({
       amount: amountDueOnline.toFixed(2),
       currency: 'NGN',

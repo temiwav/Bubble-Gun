@@ -7,4 +7,5 @@ export * from './schemas/catalogue.js';
 export * from './schemas/cart.js';
 export * from './schemas/checkout.js';
 export * from './schemas/admin.js';
+export * from './schemas/integrations.js';
 export * from './utils/money.js';

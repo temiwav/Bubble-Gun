@@ -43,7 +43,18 @@ const TITLES: Record<NotificationType, string> = {
   'order.cancelled': 'Order cancelled',
 };
 
-export function createNotificationsService(db: PrismaClient, provider: NotificationProvider) {
+export function createNotificationsService(
+  db: PrismaClient,
+  provider: NotificationProvider,
+  email?: {
+    sendOrderEmail(
+      recipient: { email: string; firstName: string },
+      title: string,
+      orderNumber: string,
+      detail?: string,
+    ): Promise<void>;
+  },
+) {
   async function emit(
     recipient: { userId?: string; email: string },
     type: NotificationType,
@@ -52,7 +63,7 @@ export function createNotificationsService(db: PrismaClient, provider: Notificat
     const title = TITLES[type];
     const body = `${title}: order ${data.orderNumber}`;
     try {
-      await db.notification.create({
+      const row = await db.notification.create({
         data: {
           userId: recipient.userId ?? null,
           recipientEmail: recipient.userId ? null : recipient.email,
@@ -64,7 +75,16 @@ export function createNotificationsService(db: PrismaClient, provider: Notificat
           status: 'PENDING',
         },
       });
-      await provider.send({ email: recipient.email }, { subject: `${title} — BubbleRush`, body });
+      if (email) {
+        // Branded transactional email via the email service (Resend when configured).
+        const firstName = recipient.userId
+          ? ((await db.user.findUnique({ where: { id: recipient.userId }, select: { firstName: true } }))?.firstName ?? 'Customer')
+          : 'Customer';
+        await email.sendOrderEmail({ email: recipient.email, firstName }, title, data.orderNumber);
+      } else {
+        await provider.send({ email: recipient.email }, { subject: `${title} — BubbleRush`, body });
+      }
+      await db.notification.update({ where: { id: row.id }, data: { status: 'SENT', sentAt: new Date() } });
     } catch {
       // Notifications are best-effort; failures are logged by the caller's logger
       // wiring, never surfaced to the customer-facing transaction.

@@ -37,6 +37,7 @@ export function createPaymentService({ db, provider, notifications }: PaymentDep
     rawBody: Buffer,
     headers: Record<string, string | string[] | undefined>,
   ) {
+    await provider.refreshCredentials?.();
     const verified = provider.verifyWebhookSignature(headers, rawBody);
     if (!verified.ok) {
       // Signature/auth failures are rejected so Bachs does not retry spam.

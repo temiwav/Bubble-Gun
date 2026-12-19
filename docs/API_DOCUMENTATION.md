@@ -104,6 +104,13 @@ All routes below are relative to `/api/v1`. `401 UNAUTHORIZED` requires a valid 
 | POST   | `/auth/email/verify/request` | ✔    | Issue `EMAIL_VERIFY` token (rate-limited).                                                         |
 | POST   | `/auth/email/verify`         | —    | `{ token }` — mark email verified.                                                                 |
 | POST   | `/auth/wishlist/merge`       | ✔    | `{ productIds: string[] }` — merge a guest wishlist into the account wishlist.                     |
+| GET    | `/auth/oauth/providers`      | —    | Enabled OAuth providers (Google client id when configured via admin → Integrations).               |
+| POST   | `/auth/oauth/google`         | —    | `{ credential }` — verify a Google ID token server-side, create/link CUSTOMER, issue session.      |
+
+`POST /auth/register` body (Iteration 6): `{ email, firstName, lastName, phone, password, confirmPassword, acceptTerms }`.
+`acceptTerms: true` and `confirmPassword === password` are required. On success a verification email
+is queued (Resend when configured). OAuth-created users have no password (hash column nullable) and
+are always `CUSTOMER` — OAuth can never grant staff roles.
 
 `publicUser`: `{ id, email, phone, firstName, lastName, role, customerType, businessName, emailVerified, createdAt }`.
 Sessions: opaque 256-bit token in `br_session` httpOnly cookie (`SameSite=Lax`, `Secure` in production);
@@ -233,7 +240,43 @@ Events are deduplicated by `(provider, providerEventId)` in `payment_events`.
 | GET    | `/admin/settings`                      | Store settings.                                                              |
 | PUT    | `/admin/settings/delivery`             | Delivery fees/estimates + COD toggle (ADMIN only).                           |
 
-## Still planned (Iteration 4)
+## Store settings (`/settings`) — Iteration 6
 
-`/admin/deliveries`, `/admin/refunds`, `/admin/coupons`, `/admin/discounts`,
-`/admin/activity`.
+| Method | Path                       | Auth  | Purpose                                                                                            |
+| ------ | -------------------------- | ----- | -------------------------------------------------------------------------------------------------- |
+| GET    | `/settings/public`         | —     | Storefront-safe settings: name, tagline, currency, contact/social links, delivery + COD toggles.   |
+| GET    | `/admin/settings`          | ADMIN | Full settings row.                                                                                 |
+| PUT    | `/admin/settings/general`  | ADMIN | Store info: name, tagline, description, logo, website URL, currency symbol, timezone, maintenance. |
+| PUT    | `/admin/settings/contact`  | ADMIN | Business/support email, phones, WhatsApp, support hours, address, social URLs (empty → hidden).    |
+| PUT    | `/admin/settings/wholesale`| ADMIN | Full-online/POD toggles, commitment-fee percent.                                                   |
+| PUT    | `/admin/settings/delivery` | ADMIN | Delivery fees/estimates + method toggles.                                                          |
+| PUT    | `/admin/settings/business` | ADMIN | Business identity fields.                                                                          |
+
+Empty contact/social fields are stored as `NULL` and omitted from the storefront
+(no placeholder `#` links).
+
+## Admin integrations (`/admin/integrations`) — Iteration 6, ADMIN only
+
+Every integration view is `{ provider, enabled, environment, config, secrets,
+lastTestedAt, lastTestOk, lastTestMessage, lastWebhookAt }`. `secrets` maps slot
+names to `true` when configured — **values are never returned**. Secrets are stored
+AES-256-GCM encrypted (`SECRETS_ENCRYPTION_KEY`); clearing is `value: ""`.
+
+| Method | Path                                          | Purpose                                                                            |
+| ------ | --------------------------------------------- | ---------------------------------------------------------------------------------- |
+| GET    | `/admin/integrations`                         | List all integration views (supabase, resend, bachs, google).                      |
+| PUT    | `/admin/integrations/supabase/config`         | `{ projectUrl, anonKey? }` — anonKey is stored as a secret.                        |
+| PUT    | `/admin/integrations/supabase/secrets`        | `{ secrets: { anonKey?, serviceRoleKey? } }` — set/replace/clear.                  |
+| POST   | `/admin/integrations/supabase/test`           | Probe `/auth/v1/health` + anon-key check; records result.                          |
+| PUT    | `/admin/integrations/resend/config`           | `{ senderName, senderEmail, supportEmail, websiteUrl }`.                           |
+| PUT    | `/admin/integrations/resend/secrets`          | `{ secrets: { apiKey?, webhookSigningSecret? } }`.                                 |
+| POST   | `/admin/integrations/resend/test`             | `{ testRecipient? }` — validates the API key; optional branded test email.         |
+| PUT    | `/admin/integrations/bachs/config`            | `{ environment: sandbox\|live, checkoutEnabled }`.                                 |
+| PUT    | `/admin/integrations/bachs/secrets`           | `{ secrets: { apiKey.sandbox?, apiKey.live?, webhookSecret.sandbox?, webhookSecret.live? } }`. |
+| POST   | `/admin/integrations/bachs/test`              | Reachability + credential check for the selected environment.                      |
+| PUT    | `/admin/integrations/google/config`           | `{ clientId }` — Google OAuth client ID (secret stays in Google Cloud).            |
+| POST   | `/admin/integrations/google/test`             | Verifies a client ID is configured + Google OIDC reachable.                        |
+
+Runtime resolution: when an integration is `enabled` with saved credentials, the API uses the
+admin-configured values; otherwise it falls back to environment variables. The Bachs webhook URL
+shown in admin is `<API_PUBLIC_URL>/api/v1/webhooks/bachs`.

@@ -32,6 +32,54 @@ async function hashPassword(password: string): Promise<string> {
 
 const DUMMY_HASH_PROMISE = hashPassword('dummy-password');
 
+type GoogleTokenInfo = {
+  sub: string;
+  email: string;
+  email_verified: string;
+  aud: string;
+  iss: string;
+  exp: string;
+  name?: string;
+  given_name?: string;
+  family_name?: string;
+};
+
+/** Verify a Google ID token via Google's tokeninfo endpoint and enforce aud/iss/exp. */
+async function verifyGoogleIdToken(idToken: string, clientId: string): Promise<GoogleTokenInfo> {
+  const res = await fetch(
+    `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+    { signal: AbortSignal.timeout(10_000) },
+  ).catch(() => null);
+  if (!res || !res.ok) {
+    throw HttpError.unauthorized('Google sign-in failed — invalid token');
+  }
+  const info = (await res.json()) as GoogleTokenInfo;
+  if (info.aud !== clientId) {
+    throw HttpError.unauthorized('Google sign-in failed — token audience mismatch');
+  }
+  if (info.iss !== 'https://accounts.google.com' && info.iss !== 'accounts.google.com') {
+    throw HttpError.unauthorized('Google sign-in failed — unexpected issuer');
+  }
+  if (Number(info.exp) * 1000 <= Date.now()) {
+    throw HttpError.unauthorized('Google sign-in failed — token expired');
+  }
+  if (info.email_verified !== 'true' || !info.email) {
+    throw HttpError.forbidden('Your Google email address is not verified');
+  }
+  return info;
+}
+
+function splitGoogleName(name?: string, given?: string, family?: string) {
+  if (given || family) {
+    return { firstName: (given ?? '').slice(0, 80) || 'Google', lastName: (family ?? '').slice(0, 80) || 'User' };
+  }
+  const parts = (name ?? '').trim().split(/\s+/);
+  return {
+    firstName: (parts[0] ?? 'Google').slice(0, 80),
+    lastName: (parts.slice(1).join(' ') || 'User').slice(0, 80),
+  };
+}
+
 const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
 const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -66,6 +114,7 @@ export function createAuthService({ db, sessionTtlDays, onTokenIssued }: AuthSer
         firstName: input.firstName,
         lastName: input.lastName,
         passwordHash,
+        termsAcceptedAt: new Date(),
         wishlist: { create: {} },
       },
     });
@@ -82,6 +131,55 @@ export function createAuthService({ db, sessionTtlDays, onTokenIssued }: AuthSer
       throw HttpError.forbidden('This account has been deactivated');
     }
     await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    return user;
+  }
+
+  /**
+   * Google sign-in. Verifies the Google-issued ID token against Google's
+   * tokeninfo endpoint, checks the audience matches our OAuth client ID, then
+   * links or creates a CUSTOMER account. Google-authenticated emails are
+   * treated as verified. Never grants elevated roles.
+   */
+  async function loginWithGoogle(idToken: string, googleClientId: string): Promise<User> {
+    if (!googleClientId) throw HttpError.badRequest('Google sign-in is not configured');
+    const payload = await verifyGoogleIdToken(idToken, googleClientId);
+    const email = payload.email.toLowerCase();
+    let user = await db.user.findFirst({
+      where: { OR: [{ googleId: payload.sub }, { email }] },
+    });
+    if (user) {
+      // Link Google to an existing same-email account; customers only.
+      if (user.role !== 'CUSTOMER') {
+        throw HttpError.forbidden('This account cannot sign in with Google');
+      }
+      if (user.googleId && user.googleId !== payload.sub) {
+        throw HttpError.conflict('This account is linked to a different Google account');
+      }
+      user = await db.user.update({
+        where: { id: user.id },
+        data: {
+          googleId: payload.sub,
+          emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+          lastLoginAt: new Date(),
+        },
+      });
+    } else {
+      const names = splitGoogleName(payload.name, payload.given_name, payload.family_name);
+      user = await db.user.create({
+        data: {
+          email,
+          googleId: payload.sub,
+          firstName: names.firstName,
+          lastName: names.lastName,
+          emailVerifiedAt: new Date(),
+          lastLoginAt: new Date(),
+          wishlist: { create: {} },
+        },
+      });
+    }
+    if (!user.isActive) {
+      throw HttpError.forbidden('This account has been deactivated');
+    }
     return user;
   }
 
@@ -124,6 +222,12 @@ export function createAuthService({ db, sessionTtlDays, onTokenIssued }: AuthSer
   }
 
   async function changePassword(user: User, input: ChangePasswordInput): Promise<void> {
+    // OAuth-only accounts have no password — they must use the reset flow to set one.
+    if (!user.passwordHash) {
+      throw HttpError.badRequest(
+        'This account has no password yet. Use "Forgot password" to set one.',
+      );
+    }
     const valid = await argon2.verify(user.passwordHash, input.currentPassword).catch(() => false);
     if (!valid) throw HttpError.unauthorized('Current password is incorrect');
     const passwordHash = await hashPassword(input.newPassword);
@@ -213,6 +317,7 @@ export function createAuthService({ db, sessionTtlDays, onTokenIssued }: AuthSer
   return {
     register,
     login,
+    loginWithGoogle,
     createSession,
     logout,
     updateProfile,

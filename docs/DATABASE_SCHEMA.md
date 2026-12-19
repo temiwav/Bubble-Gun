@@ -3,7 +3,12 @@
 - **Engine:** PostgreSQL (14+ verified locally; 16 recommended in production).
 - **Source of truth:** [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma).
 - **Migrations:** [`apps/api/prisma/migrations`](../apps/api/prisma/migrations) —
-  `20261215235832_init` creates 25 tables plus the CHECK constraints below.
+  `20261215235832_init` creates 25 tables plus the CHECK constraints below;
+  `20261220090000_integrations_secrets` adds the integration/secret/email tables
+  plus the Iteration-6 `users`/`store_settings` columns (idempotent — safe to
+  re-apply; written in plain SQL because the naira-sign literal cannot be stored
+  in WIN1252-encoded databases, so `currency_symbol` is nullable and the app
+  supplies `₦` as a fallback).
 
 ## Conventions
 
@@ -32,6 +37,7 @@ Order 1─* Payment 1─* PaymentEvent       Payment 1─* Refund *─1 Order
 Order 1─1 Delivery
 User 1─* Notification       User 1─* AdminActivityLog
 StoreSettings (single row)
+IntegrationConfig 1─* IntegrationSecret (encrypted)       EmailDelivery (log)
 ```
 
 ## Tables
@@ -40,7 +46,7 @@ StoreSettings (single row)
 
 | Table                 | Purpose / key columns                                                                                                                                                        | Constraints & indexes                              |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `users`               | `email`, `phone`, `password_hash`, names, `role` (`CUSTOMER`/`STAFF`/`ADMIN`), `customer_type` (`INDIVIDUAL`/`WHOLESALE`), `business_name`, `is_active`, `email_verified_at` | unique `email`, unique `phone`; index `role`       |
+| `users`               | `email`, `phone`, `password_hash` (**nullable** — OAuth users have none), `google_id`, `terms_accepted_at`, names, `role` (`CUSTOMER`/`STAFF`/`ADMIN`), `customer_type` (`INDIVIDUAL`/`WHOLESALE`), `business_name`, `is_active`, `email_verified_at` | unique `email`, `phone`, `google_id`; index `role` |
 | `sessions`            | Server-side sessions: SHA-256 `token_hash`, `expires_at`, `revoked_at`, UA/IP                                                                                                | unique `token_hash`; index `user_id`, `expires_at` |
 | `verification_tokens` | Single-use `EMAIL_VERIFY`/`PASSWORD_RESET` tokens: SHA-256 `token_hash`, `expires_at`, `used_at`                                                                             | unique `token_hash`; index (`user_id`,`type`)      |
 | `addresses`           | Nigerian delivery addresses: `recipient_name`, `phone`, `line1/2`, `city`, `state`, `lga`, `country` (`NG`), `is_default`                                                    | index `user_id`                                    |
@@ -90,7 +96,10 @@ StoreSettings (single row)
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `notifications`       | Per-user messages: `channel` (`EMAIL`/`SMS`/`IN_APP`), `type`, `status`, `read_at`                                                                                                                                            | (`user_id`,`read_at`), `status`                                      |
 | `admin_activity_logs` | Append-only audit: `actor_id`, `action`, `entity_type`, `entity_id`, `metadata` (before/after)                                                                                                                                | (`entity_type`,`entity_id`), (`actor_id`,`created_at`), `created_at` |
-| `store_settings`      | Single row (`id = 1`): store name, tagline, `currency`, support contacts, `default_min_order_quantity`, `full_online_payment_enabled`, `pay_on_delivery_enabled`, `pod_commitment_fee_percent`, `default_low_stock_threshold` | —                                                                    |
+| `store_settings`      | Single row (`id = 1`): store name, tagline, `store_description`, `currency`, `currency_symbol`, `timezone`, `website_url`, `maintenance_mode`, business/support emails, `whatsapp_number`, `support_hours`, social URLs (instagram/facebook/tiktok/x/youtube), support contacts, `default_min_order_quantity`, `full_online_payment_enabled`, `pay_on_delivery_enabled`, `pod_commitment_fee_percent`, `default_low_stock_threshold`, delivery fees/estimates/toggles | —                                                                    |
+| `integration_configs` | One row per provider (`supabase`/`resend`/`bachs`/`google`): `enabled`, `environment` (`sandbox`/`live`), non-secret `config` JSONB, `last_tested_at`, `last_test_ok`, `last_test_message`, `last_webhook_at` | unique `provider`                                                    |
+| `integration_secrets` | AES-256-GCM encrypted credentials: `config_id`, slot `key` (e.g. `apiKey.live`), `ciphertext`/`iv`/`auth_tag`. Plaintext is never stored or returned. | unique (`config_id`,`key`); cascade on config delete                  |
+| `email_deliveries`    | Transactional email log: `to`, `template`, `subject`, `status` (`QUEUED`/`SENT`/`FAILED`), `provider_message_id`, `error`, `related_entity_type`/`id` | index (`status`,`created_at`), `to`                                   |
 
 ## Business rules
 

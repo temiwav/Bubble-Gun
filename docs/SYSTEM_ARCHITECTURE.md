@@ -78,7 +78,15 @@ starting, typechecking or testing the apps.
       cart/       cart.service.ts + cart.routes.ts — user & guest carts, merge
       wishlist/   wishlist.service.ts + wishlist.routes.ts — saved products
       admin/      admin.service.ts + admin.routes.ts — catalogue management + images + audit
-      (planned) orders/ payments/ deliveries/ refunds/ notifications/ settings/
+      orders/     order lifecycle, items, timeline (Iteration 3)
+      payments/   checkout sessions, provider abstraction, webhook handling (Iteration 3)
+      checkout/   quote + order placement + reservations (Iteration 3)
+      deliveries/ fulfilment + COD balance collection (Iteration 4)
+      refunds/    provider refunds + COD refunds (Iteration 4)
+      notifications/ in-app + email fan-out (Iteration 6: branded Resend templates)
+      settings/   public settings router + admin settings sections (Iteration 6)
+      integrations/ admin-configured providers + encrypted secret store (Iteration 6)
+      email/      Resend provider, branded HTML templates, email_deliveries log (Iteration 6)
     app.ts        createApp(deps) — composes middleware and routers (testable, no listen)
     server.ts     loads env, creates app, listens, graceful shutdown
   ```
@@ -130,6 +138,15 @@ starting, typechecking or testing the apps.
 - **Auditing:** every STAFF/ADMIN mutation writes an `admin_activity_logs` row.
 - **Rate limiting** on login, registration and password reset.
 
+### Google OAuth (Iteration 6)
+
+`POST /auth/oauth/google` accepts a Google Identity Services ID token, verifies it server-side
+against `oauth2.googleapis.com/tokeninfo` (audience = configured client ID), then finds or creates
+a `CUSTOMER` user (`google_id` unique; matched emails are linked, never upgraded). The frontend
+renders the GIS button only when `GET /auth/oauth/providers` reports Google enabled. The client
+ID is configured in admin → Integrations (or `GOOGLE_CLIENT_ID` env fallback); the client secret
+never leaves Google Cloud because the ID-token flow needs no secret.
+
 ## 7. Database architecture
 
 PostgreSQL with Prisma as schema source of truth and migration tool. Money is `Decimal(12,2)` in
@@ -164,6 +181,30 @@ Bachs hosted checkout, confirmed by signed webhooks. Summary:
    payment when the courier collects it (provider `OFFLINE`).
 
 Full research and open questions: [PAYMENT_INTEGRATION.md](./PAYMENT_INTEGRATION.md).
+
+### 8a. Integration management & encrypted secrets (Iteration 6)
+
+All external-provider credentials live behind admin → Integrations (`/admin/integrations/*`,
+ADMIN only). Architecture:
+
+- `integration_configs` — one row per provider (`supabase`, `resend`, `bachs`, `google`):
+  `enabled`, `environment` (`sandbox`/`live`), non-secret `config` JSONB, last-test and
+  last-webbook timestamps.
+- `integration_secrets` — `{ ciphertext, iv, authTag }` AES-256-GCM; the master key is
+  `SECRETS_ENCRYPTION_KEY` (SHA-256-derived). Slots are provider-scoped (`apiKey.sandbox`,
+  `webhookSecret.live`, `serviceRoleKey`, …). Values are write-only — the API returns configured
+  flags, never plaintext. Empty string clears a slot.
+- `modules/integrations/integrations.service.ts` exposes runtime resolvers
+  (`getResendRuntime`, `getBachsRuntime`, `getGoogleClientId`) that decrypt on demand and return
+  `null` when a provider is disabled/unconfigured — callers then fall back to env vars or the
+  dev mock provider.
+- `modules/email/` — Resend HTTP client + BubbleRush-branded HTML templates (verification,
+  password reset, order confirmation/status). Every attempt writes an `email_deliveries` row;
+  failures are logged, never thrown into checkout.
+- Admin "Test connection" buttons call the provider's real API (`/admin/integrations/*/test`)
+  and persist `lastTestOk`/`lastTestMessage` — no fabricated statuses.
+- The Bachs webhook URL displayed in admin is `<API_PUBLIC_URL>/api/v1/webhooks/bachs` — the
+  same URL must be registered in the Bachs dashboard with the matching env's webhook secret.
 
 ## 9. Image storage (implemented — development provider)
 

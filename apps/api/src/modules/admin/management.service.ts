@@ -110,6 +110,8 @@ export function createManagementService(deps: ManagementDeps) {
       recentPayments,
       bestSellers,
       salesByDay,
+      todayPayments,
+      pendingRefunds,
     ] = await Promise.all([
       db.order.findMany({
         where: { placedAt: { gte: from, lt: to } },
@@ -181,6 +183,17 @@ export function createManagementService(deps: ManagementDeps) {
           AND status NOT IN ('CANCELLED','FAILED')
         GROUP BY 1 ORDER BY 1
       `,
+      // Collected today (verified payments only) — independent of the range filter.
+      db.payment.aggregate({
+        _sum: { amount: true },
+        where: {
+          status: 'SUCCEEDED',
+          paidAt: {
+            gte: new Date(new Date().toDateString()),
+          },
+        },
+      }),
+      db.refund.count({ where: { status: { in: ['REQUESTED', 'PROCESSING'] } } }),
     ]);
 
     // Low-stock count: on_hand ≤ threshold (variant-level or default 10).
@@ -208,10 +221,18 @@ export function createManagementService(deps: ManagementDeps) {
         totalProducts: products,
         lowStockCount: Number(lowStockRows[0]?.n ?? 0),
         outOfStockCount: outOfStock,
+        collectedToday: dec(todayPayments._sum.amount).toFixed(2),
+        pendingRefunds,
       },
       ordersByStatus: {
         pending: statusMap['PENDING_PAYMENT'] ?? 0,
         confirmed: statusMap['CONFIRMED'] ?? 0,
+        processing:
+          (statusMap['PROCESSING'] ?? 0) +
+          (statusMap['PACKED'] ?? 0) +
+          (statusMap['DISPATCHED'] ?? 0) +
+          (statusMap['OUT_FOR_DELIVERY'] ?? 0) +
+          (statusMap['READY_FOR_PICKUP'] ?? 0),
         delivered: statusMap['DELIVERED'] ?? 0,
         cancelled: (statusMap['CANCELLED'] ?? 0) + (statusMap['FAILED'] ?? 0),
       },

@@ -72,3 +72,61 @@ export function useAddresses(enabled: boolean) {
     enabled,
   });
 }
+
+// ── Iteration 6: OAuth + account recovery ──────────────────────
+
+export type OAuthProviders = { google: { enabled: boolean; clientId: string | null } };
+
+export function useOAuthProviders() {
+  return useQuery({
+    queryKey: ['oauth-providers'],
+    queryFn: () => apiGet<OAuthProviders>('/auth/oauth/providers'),
+    staleTime: 300_000,
+  });
+}
+
+export function useGoogleLogin() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (idToken: string) =>
+      apiPost<PublicUser>('/auth/oauth/google', { idToken }),
+    onSuccess: () => postLoginSync(queryClient),
+  });
+}
+
+export function useForgotPassword() {
+  return useMutation({
+    mutationFn: (email: string) =>
+      apiPost<{ success: boolean; devToken?: string }>('/auth/password/forgot', { email }),
+  });
+}
+
+export function useResetPassword() {
+  return useMutation({
+    mutationFn: (input: { token: string; password: string }) =>
+      apiPost<{ success: boolean }>('/auth/password/reset', input),
+  });
+}
+
+export function useVerifyEmail() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string) =>
+      apiPost<{ success: boolean }>('/auth/email/verify', { token }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['me'] }),
+  });
+}
+
+export function useRequestVerification() {
+  return useMutation({
+    mutationFn: () =>
+      apiPost<{ success: boolean; devToken?: string }>('/auth/email/verify/request'),
+  });
+}
+
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (input: { currentPassword: string; newPassword: string }) =>
+      apiPost<{ success: boolean }>('/auth/password/change', input),
+  });
+}

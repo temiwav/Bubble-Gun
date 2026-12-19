@@ -5,8 +5,10 @@
 Wholesale-focused e-commerce platform for bubble guns, bubble blasters, bubble machines and party
 products, for individual customers and bulk buyers, priced in Naira (₦).
 
-> **Status:** Iterations 1–5 complete — storefront, checkout, Bachs payments, COD,
-> order fulfilment and the full admin/business-management system are live. See
+> **Status:** Iterations 1–6 complete — storefront, checkout, Bachs payments, COD,
+> order fulfilment, the full admin/business-management system, Google OAuth, Resend
+> transactional email, admin-managed integrations with encrypted credentials, and
+> centralized store settings are live. See
 > [docs/ITERATION_PROGRESS.md](docs/ITERATION_PROGRESS.md).
 
 ## Stack
@@ -16,7 +18,9 @@ products, for individual customers and bulk buyers, priced in Naira (₦).
 | Frontend | React 18, TypeScript, Vite 5, Tailwind CSS 3, React Router, TanStack Query   |
 | Backend  | Node.js 22, Express 4, TypeScript, Zod, Pino, Argon2id sessions              |
 | Database | PostgreSQL, Prisma 6                                                         |
-| Payments | Bachs (planned — [docs/PAYMENT_INTEGRATION.md](docs/PAYMENT_INTEGRATION.md)) |
+| Payments | Bachs + pay-on-delivery ([docs/PAYMENT_INTEGRATION.md](docs/PAYMENT_INTEGRATION.md)) |
+| Email    | Resend (branded templates, delivery logging)                              |
+| Auth     | Email/password (Argon2id sessions) + Google OAuth                          |
 | Tooling  | pnpm workspaces, ESLint 9, Prettier 3, Vitest, GitHub Actions                |
 
 ## Repository layout

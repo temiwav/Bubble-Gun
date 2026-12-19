@@ -13,8 +13,16 @@ export interface DashboardData {
     totalProducts: number;
     lowStockCount: number;
     outOfStockCount: number;
+    collectedToday: string;
+    pendingRefunds: number;
   };
-  ordersByStatus: { pending: number; confirmed: number; delivered: number; cancelled: number };
+  ordersByStatus: {
+    pending: number;
+    confirmed: number;
+    processing: number;
+    delivered: number;
+    cancelled: number;
+  };
   recentOrders: {
     orderNumber: string;
     email: string;
@@ -150,6 +158,21 @@ export interface StoreSettings {
   standardDeliveryEstimate: string;
   expressDeliveryEstimate: string;
   pickupEstimate: string;
+  storeDescription?: string | null;
+  websiteUrl?: string | null;
+  businessEmail?: string | null;
+  whatsappNumber?: string | null;
+  supportHours?: string | null;
+  instagramUrl?: string | null;
+  facebookUrl?: string | null;
+  tiktokUrl?: string | null;
+  xUrl?: string | null;
+  youtubeUrl?: string | null;
+  currencySymbol?: string | null;
+  timezone?: string;
+  maintenanceMode?: boolean;
+  minCommitmentFee?: string | null;
+  currency?: string;
 }
 
 export interface DeliveryZone {

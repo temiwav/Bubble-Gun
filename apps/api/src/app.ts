@@ -36,7 +36,17 @@ import { createOrdersRouter, createAdminOrdersRouter } from './modules/orders/or
 import { createOrdersService } from './modules/orders/orders.service.js';
 import { createPaymentsRouter, createWebhookRouter } from './modules/payments/payment.routes.js';
 import { createPaymentService } from './modules/payments/payment.service.js';
-import { createBachsProvider, createMockProvider } from './payments/provider.js';
+import { createDynamicProvider, createMockProvider } from './payments/provider.js';
+import {
+  createIntegrationCredentialsService,
+  createIntegrationTester,
+} from './modules/integrations/integrations.service.js';
+import { createIntegrationsRouter } from './modules/integrations/integrations.routes.js';
+import { createEmailService } from './modules/email/email.service.js';
+import {
+  createSettingsRouter,
+  createAdminSettingsRouter,
+} from './modules/settings/settings.routes.js';
 import {
   createNotificationsService,
   createLogNotificationProvider,
@@ -57,13 +67,34 @@ export function createApp(deps: AppDeps): Express {
   const storage =
     deps.storage ?? createStorageProvider(resolve(env.UPLOAD_DIR), env.UPLOAD_PUBLIC_URL);
 
+  const integrations = createIntegrationCredentialsService({
+    db,
+    logger: deps.logger,
+    masterKey: env.SECRETS_ENCRYPTION_KEY,
+  });
+  const integrationTester = createIntegrationTester({
+    db,
+    logger: deps.logger,
+    masterKey: env.SECRETS_ENCRYPTION_KEY,
+    webBaseUrl: env.WEB_BASE_URL,
+    apiPublicUrl: env.API_PUBLIC_URL,
+  });
+  const email = createEmailService({
+    db,
+    logger: deps.logger,
+    integrations,
+    webBaseUrl: env.WEB_BASE_URL,
+  });
   const auth = createAuthService({
     db,
     sessionTtlDays: env.SESSION_TTL_DAYS,
     onTokenIssued: (user, type, rawToken) => {
-      // Email delivery is a later-iteration concern; for now the token is logged
-      // (and optionally exposed in dev responses via EXPOSE_DEV_TOKENS).
       deps.logger.info({ userId: user.id, type }, 'Verification token issued');
+      const task =
+        type === 'PASSWORD_RESET'
+          ? email.sendPasswordResetEmail(user, rawToken)
+          : email.sendVerificationEmail(user, rawToken);
+      task.catch((e) => deps.logger.error({ err: e, type }, 'Auth email delivery failed'));
       if (env.NODE_ENV === 'development') {
         deps.logger.debug({ rawToken }, 'Dev verification token');
       }
@@ -73,15 +104,25 @@ export function createApp(deps: AppDeps): Express {
   const wishlist = createWishlistService(db);
   const catalogue = createCatalogueService(db);
   const admin = createAdminService(db);
-  const provider =
-    env.PAYMENT_PROVIDER === 'bachs'
-      ? createBachsProvider({
-          baseUrl: env.BACHS_API_BASE_URL,
-          secretKey: env.BACHS_SECRET_KEY,
-          webhookSecret: env.BACHS_WEBHOOK_SECRET,
-        })
-      : createMockProvider(env.WEB_BASE_URL);
-  const notifications = createNotificationsService(db, createLogNotificationProvider(deps.logger));
+  // Provider resolution order: admin-configured Bachs credentials (integration
+  // store) -> env-var credentials -> mock (development only).
+  const provider = createDynamicProvider({
+    resolveBachs: async () => integrations.getBachsRuntime(),
+    envBachs:
+      env.PAYMENT_PROVIDER === 'bachs' && env.BACHS_SECRET_KEY
+        ? {
+            baseUrl: env.BACHS_API_BASE_URL,
+            secretKey: env.BACHS_SECRET_KEY,
+            webhookSecret: env.BACHS_WEBHOOK_SECRET,
+          }
+        : null,
+    mock: createMockProvider(env.WEB_BASE_URL),
+  });
+  const notifications = createNotificationsService(
+    db,
+    createLogNotificationProvider(deps.logger),
+    email,
+  );
   const checkout = createCheckoutService({
     db,
     provider,
@@ -133,7 +174,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     `${API_PREFIX}/webhooks`,
     express.raw({ type: '*/*', limit: '256kb' }),
-    createWebhookRouter(payments),
+    createWebhookRouter(payments, () => void integrations.recordWebhook('bachs')),
   );
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
@@ -148,7 +189,13 @@ export function createApp(deps: AppDeps): Express {
     `${API_PREFIX}/health`,
     createHealthRouter({ checkDatabase: deps.checkDatabase, version: deps.version }),
   );
-  app.use(`${API_PREFIX}/auth`, createAuthRouter({ auth, cart, wishlist }));
+  app.use(`${API_PREFIX}/auth`, createAuthRouter({ auth, cart, wishlist, integrations }));
+  app.use(`${API_PREFIX}/settings`, createSettingsRouter(db));
+  app.use(
+    `${API_PREFIX}/admin/integrations`,
+    createIntegrationsRouter({ db, tester: integrationTester }),
+  );
+  app.use(`${API_PREFIX}/admin/settings`, createAdminSettingsRouter(db));
   app.use(`${API_PREFIX}/customers`, createCustomersRouter(db, auth));
   app.use(`${API_PREFIX}/catalogue`, createCatalogueRouter(catalogue));
   app.use(`${API_PREFIX}/cart`, createCartRouter(cart));

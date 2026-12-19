@@ -150,7 +150,9 @@ model User {
   id              String       @id @default(cuid())
   email           String       @unique
   phone           String?      @unique
-  passwordHash    String       @map("password_hash")
+  /// Null for accounts created exclusively via OAuth (Google); they can set a
+  /// password later through the account page / reset flow.
+  passwordHash    String?      @map("password_hash")
   firstName       String       @map("first_name")
   lastName        String       @map("last_name")
   role            UserRole     @default(CUSTOMER)
@@ -158,6 +160,10 @@ model User {
   businessName    String?      @map("business_name")
   isActive        Boolean      @default(true) @map("is_active")
   emailVerifiedAt DateTime?    @map("email_verified_at")
+  /// Google OAuth subject identifier when the account is linked to Google.
+  googleId        String?      @unique @map("google_id")
+  /// When the customer accepted the terms & conditions at registration.
+  termsAcceptedAt DateTime?    @map("terms_accepted_at")
   lastLoginAt     DateTime?    @map("last_login_at")
   createdAt       DateTime     @default(now()) @map("created_at")
   updatedAt       DateTime     @updatedAt @map("updated_at")
@@ -884,7 +890,95 @@ model StoreSettings {
   notifyOrderPlaced         Boolean  @default(true) @map("notify_order_placed")
   notifyPaymentConfirmed    Boolean  @default(true) @map("notify_payment_confirmed")
   notifyOrderFulfilled      Boolean  @default(true) @map("notify_order_fulfilled")
+  /// Storefront identity & public contact details (Iteration 6).
+  storeDescription          String?  @map("store_description")
+  websiteUrl                String?  @map("website_url")
+  businessEmail             String?  @map("business_email")
+  whatsappNumber            String?  @map("whatsapp_number")
+  supportHours              String?  @map("support_hours")
+  instagramUrl              String?  @map("instagram_url")
+  facebookUrl               String?  @map("facebook_url")
+  tiktokUrl                 String?  @map("tiktok_url")
+  xUrl                      String?  @map("x_url")
+  youtubeUrl                String?  @map("youtube_url")
+  /// Null falls back to ₦ at the application layer (the literal is not stored
+  /// as a column default because non-UTF8 dev databases cannot encode it).
+  currencySymbol            String?  @map("currency_symbol")
+  timezone                  String   @default("Africa/Lagos")
+  /// When enabled the storefront shows a maintenance notice instead of checkout.
+  maintenanceMode           Boolean  @default(false) @map("maintenance_mode")
+  /// Optional floor for the COD commitment fee (absolute NGN amount).
+  minCommitmentFee          Decimal? @map("min_commitment_fee") @db.Decimal(12, 2)
   updatedAt                DateTime @updatedAt @map("updated_at")
 
   @@map("store_settings")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Integrations & secrets (Iteration 6)
+// ─────────────────────────────────────────────────────────────
+
+/// Non-secret configuration + runtime status for an external integration.
+/// One row per provider ("supabase", "resend", "bachs", "google").
+/// Secret values live in IntegrationSecret (AES-256-GCM encrypted).
+model IntegrationConfig {
+  id              String   @id @default(cuid())
+  provider        String   @unique // 'supabase' | 'resend' | 'bachs' | 'google'
+  /// Provider-managed environment selector where applicable (e.g. bachs sandbox/live).
+  environment     String   @default("sandbox")
+  /// Whether the integration is enabled for use by the app.
+  enabled         Boolean  @default(false)
+  /// Non-secret settings (project URL, sender name, feature flags, ...).
+  config          Json     @default("{}")
+  /// Last connectivity test result.
+  lastTestedAt    DateTime? @map("last_tested_at")
+  lastTestOk      Boolean?  @map("last_test_ok")
+  lastTestMessage String?   @map("last_test_message")
+  /// Last inbound webhook/event observed for the provider.
+  lastWebhookAt   DateTime? @map("last_webhook_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  secrets IntegrationSecret[]
+
+  @@map("integration_configs")
+}
+
+/// AES-256-GCM-encrypted secret material for an integration. The plaintext is
+/// never returned through the API — only set/replace/clear and a boolean
+/// "configured" flag are exposed.
+model IntegrationSecret {
+  id          String   @id @default(cuid())
+  configId    String   @map("config_id")
+  /// Secret slot name, e.g. 'apiKey', 'serviceRoleKey', 'webhookSecret.sandbox'.
+  key         String
+  ciphertext  String   @map("ciphertext") // base64
+  iv          String   @map("iv")         // base64, 12 bytes
+  authTag     String   @map("auth_tag")   // base64, 16 bytes
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  config IntegrationConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+
+  @@unique([configId, key])
+  @@map("integration_secrets")
+}
+
+/// Provider-level email delivery log (separate from customer-facing Notification rows).
+model EmailDelivery {
+  id          String   @id @default(cuid())
+  recipient   String
+  subject     String
+  /// Template/type key, e.g. 'auth.verify_email', 'order.placed'.
+  template    String
+  provider    String   @default("resend") // 'resend' | 'log'
+  /// Provider message id when the send succeeded.
+  providerId  String?  @map("provider_id")
+  status      NotificationStatus @default(PENDING)
+  error       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([status, createdAt])
+  @@index([recipient])
+  @@map("email_deliveries")
 }

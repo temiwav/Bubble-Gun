@@ -34,27 +34,41 @@
 
 ## Secrets
 
-| Secret                 | Scope    | Notes                                                                     |
-| ---------------------- | -------- | ------------------------------------------------------------------------- |
-| `DATABASE_URL`         | API only | Use a least-privilege DB role in production.                              |
-| `BACHS_SECRET_KEY`     | API only | Planned. `sk_sandbox_…` / `sk_live_…`. Never in the browser, logs or git. |
-| `BACHS_WEBHOOK_SECRET` | API only | Planned. Per-endpoint signing secret; sandbox and live differ.            |
-| Object-storage keys    | API only | Planned.                                                                  |
+| Secret                    | Scope    | Notes                                                                                              |
+| ------------------------- | -------- | -------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`            | API only | Use a least-privilege DB role in production.                                                       |
+| `SECRETS_ENCRYPTION_KEY`  | API only | Master key for the `integration_secrets` table (SHA-256 → AES-256-GCM). Rotate = re-encrypt all.   |
+| `BACHS_SECRET_KEY`        | API only | Env fallback; primary store is the encrypted `integration_secrets` row (`apiKey.sandbox`/`live`).  |
+| `BACHS_WEBHOOK_SECRET`    | API only | Same — `webhookSecret.sandbox`/`live` slots.                                                       |
+| `RESEND_API_KEY`          | API only | Stored encrypted via admin → Integrations (`apiKey` slot). Never in the browser, logs or git.     |
+| Supabase service-role key | API only | `serviceRoleKey` slot — encrypted; the anon key also lives in secrets (it is public by design but kept consistent). |
+| Google client ID          | Config   | Non-secret — stored in `integration_configs.config`. The client secret never leaves Google Cloud.  |
+| Object-storage keys       | API only | Planned.                                                                                           |
+
+**Encrypted secrets store (Iteration 6):** integration credentials are written through
+`PUT /admin/integrations/:provider/secrets` (ADMIN only, audit-logged), stored as
+`{ ciphertext, iv, authTag }` AES-256-GCM in `integration_secrets` and **never returned** —
+the API only exposes `secrets: { slot: true }` configured flags. Runtime code decrypts on demand
+(email sends, checkout, webhook verification). Setting a slot to `""` clears it.
 
 Only `VITE_*` variables are exposed to the browser bundle; never put secrets in them.
 
+## Implemented in Iterations 3–6
+
+| Control                | Where                                                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Webhook verification   | `X-Bachs-Signature-V2` (HMAC-SHA256 over `timestamp.raw_body`), constant-time compare, `v1=` secret rotation, 300 s timestamp tolerance, raw body before JSON parsing, event dedupe            |
+| Server-side totals     | All checkout amounts/fees recomputed server-side; client prices/amounts ignored                                                                                                               |
+| CSRF                   | `Origin`/`Referer` check on unsafe methods (`middleware/csrf.ts`) in addition to `SameSite=Lax` cookies                                                                                        |
+| Encrypted secrets      | `integration_secrets` — AES-256-GCM (`ciphertext`+`iv`+`authTag`), key derived from `SECRETS_ENCRYPTION_KEY`; values never returned by the API; writes audit-logged (`lib/secrets.ts`)         |
+| Google OAuth           | `POST /auth/oauth/google` verifies the GIS ID token server-side; linked via `google_id`/email; role always `CUSTOMER`; `password_hash` nullable — login falls back to a dummy hash             |
+| Transactional email    | Resend provider with branded templates; every send logged in `email_deliveries`; failures recorded, never block checkout; credentials from the encrypted store                                 |
+| Secrets via admin UI   | `PUT /admin/integrations/:provider/secrets` — write-only slots, configured flags only; ADMIN role required                                                                                    |
+| Privilege isolation    | Public registration and OAuth create `CUSTOMER` only; staff/admin roles provisioned by an existing ADMIN via `/admin/staff`; customers cannot change their own role                             |
+
 ## Planned controls
 
-- **CSRF hardening:** `Origin`/`Referer` check on unsafe methods in addition to SameSite cookies.
 - **Session rotation:** rotate the session token on login and privilege change; idle expiry.
-- **Email channel:** sign verification/reset links; provider integration.
-- **Payments:**
-  - Verify `X-Bachs-Signature-V2` (HMAC-SHA256 over `timestamp.raw_body`) with constant-time
-    comparison, accept any `v1=` (secret rotation), reject timestamps outside tolerance.
-  - Read the raw body for the webhook route only, before JSON parsing.
-  - Deduplicate by event id (`payment_events` unique key); process idempotently in a transaction.
-  - Never trust redirect query strings or client-submitted amounts; totals are recomputed server side.
-  - Use `Idempotency-Key` on Bachs `POST`s.
 - **Uploads:** pre-signed URLs with content-type and size limits; images served from a separate
   CDN origin.
 - **Dependencies:** lockfile committed; `pnpm audit` and Dependabot/Renovate in CI.

@@ -43,6 +43,22 @@ pnpm dev                        # API on :4000, web on :5173 (Vite proxies /api)
 | `CHECKOUT_SESSION_TTL_MINUTES`  | no       | `60`                           | Checkout session + inventory reservation lifetime             |
 | `RESERVATION_SWEEP_INTERVAL_MS` | no       | `60000`                        | In-process sweep for expired reservations; `0` disables       |
 | `GUEST_ORDER_TOKEN_DAYS`        | no       | `30`                           | Guest order access-token lifetime                             |
+| `SECRETS_ENCRYPTION_KEY`        | prod     | dev placeholder                | Master key for encrypted integration secrets — **set a random 32-byte value in production** (`openssl rand -base64 32`) |
+| `API_PUBLIC_URL`                | prod     | `http://localhost:4000`        | Public API origin — used for the Bachs webhook URL and Google OAuth notes shown in admin |
+| `GOOGLE_CLIENT_ID`              | no       | —                              | Env fallback Google OAuth client ID; the admin UI (Integrations → Google) is the primary source |
+
+### Integration credentials (admin → Integrations)
+
+Supabase, Resend, Bachs and Google credentials are primarily managed at
+**Settings → Integrations** (ADMIN only) and stored AES-256-GCM-encrypted in
+`integration_secrets`. Environment variables act as fallbacks only.
+
+| Provider  | Real URLs (generated from `API_PUBLIC_URL` / `WEB_BASE_URL`)                                |
+| --------- | ------------------------------------------------------------------------------------------- |
+| Bachs     | Webhook: `<API_PUBLIC_URL>/api/v1/webhooks/bachs` — register this exact URL in the Bachs dashboard, with the env-matching `webhookSecret` |
+| Google    | Authorized JavaScript origin: `<WEB_BASE_URL>` — configured in Google Cloud → Credentials. ID tokens are verified server-side; no client secret is needed |
+| Resend    | API key + verified sender domain at resend.com; sender email must belong to a verified domain |
+| Supabase  | `projectUrl` + `anonKey`/`serviceRoleKey` — used for health checks and future Supabase features |
 
 **Never commit a real `.env`.** `EXPOSE_DEV_TOKENS=true` and `PAYMENT_PROVIDER=mock` are both
 refused/unsafe in production (`mock` refuses to initialise when `NODE_ENV=production`).

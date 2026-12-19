@@ -48,6 +48,23 @@ const envSchema = z.object({
   RESERVATION_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).max(3_600_000).default(60_000),
   /** Guest order access-token lifetime in days. */
   GUEST_ORDER_TOKEN_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+
+  // ── Integrations & secrets (Iteration 6) ─────────────────────
+  /**
+   * Master key for AES-256-GCM encryption of integration secrets at rest.
+   * Any high-entropy string; derived to 32 bytes via SHA-256. Required in
+   * production — a development fallback exists so local setup stays easy.
+   */
+  SECRETS_ENCRYPTION_KEY: z.string().default('dev-insecure-secrets-key-change-me'),
+  /** Public API origin used to generate webhook/callback URLs shown in admin. */
+  API_PUBLIC_URL: z.string().url().default('http://localhost:4000'),
+  /**
+   * Google OAuth 2.0 Web Client ID. When set, "Continue with Google" verifies
+   * ID tokens issued for this client. Secret stays in the Google console —
+   * ID-token verification needs only the client ID.
+   */
+  GOOGLE_CLIENT_ID: z.string().default(''),
+  /** Supabase project URL/anon key are stored as integration config, not env. */
 });
 
 export type Env = z.infer<typeof envSchema>;

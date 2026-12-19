@@ -19,6 +19,9 @@ const AdminOrderDetailPage = lazy(() =>
 import { WishlistPage } from '@/pages/WishlistPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { RegisterPage } from '@/pages/RegisterPage';
+import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage';
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
+import { VerifyEmailPage } from '@/pages/VerifyEmailPage';
 import { AccountPage } from '@/pages/AccountPage';
 import { OrdersPage } from '@/pages/OrdersPage';
 const AdminProductsPage = lazy(() =>
@@ -66,6 +69,9 @@ const AdminSettingsPage = lazy(() =>
 const AdminDeliveryPage = lazy(() =>
   import('@/pages/admin/AdminSettingsPage').then((m) => ({ default: m.AdminDeliveryPage })),
 );
+const AdminIntegrationsPage = lazy(() =>
+  import('@/pages/admin/AdminIntegrationsPage').then((m) => ({ default: m.AdminIntegrationsPage })),
+);
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { useMe } from '@/features/auth/use-auth';
@@ -97,6 +103,9 @@ export const router = createBrowserRouter([
       { path: '/wishlist', element: <WishlistPage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
+      { path: '/verify-email', element: <VerifyEmailPage /> },
       {
         element: <RequireAuth />,
         children: [
@@ -132,6 +141,8 @@ export const router = createBrowserRouter([
               { path: '/admin/audit-logs', element: <AdminAuditLogsPage /> },
               { path: '/admin/settings', element: <AdminSettingsPage /> },
               { path: '/admin/settings/delivery', element: <AdminDeliveryPage /> },
+              { path: '/admin/integrations', element: <Navigate to="/admin/integrations/supabase" replace /> },
+              { path: '/admin/integrations/:provider', element: <AdminIntegrationsPage /> },
             ],
           },
         ],

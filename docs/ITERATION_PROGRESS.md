@@ -284,3 +284,57 @@ quantity_reserved` checks inside the order transaction, `CHECKOUT_SESSION_TTL_MI
 - Playwright `admin.spec.ts`: 7/7 pass, 15 screenshots (`screenshots/iteration-5/`).
 - `docs/DEPLOYMENT.md` rewritten: full env reference, production topology,
   backup/restore/DR, Bachs go-live checklist, CI notes.
+
+## Iteration 6 — Auth Completion, Integrations, Store Settings & Secrets
+
+**Status:** Complete. Branch `iteration-6`.
+
+### Delivered
+
+- **Registration hardening:** `confirmPassword` + `acceptTerms` required; `terms_accepted_at`
+  persisted; verification email issued on signup (Resend-branded template when configured).
+- **Google OAuth:** Google Identity Services button on login/register; `POST /auth/oauth/google`
+  verifies the ID token server-side (`tokeninfo`, audience check); users linked by `google_id`
+  or email; role always `CUSTOMER`; `password_hash` now nullable.
+- **Forgot/reset/verify UI:** `ForgotPasswordPage`, `ResetPasswordPage`, `VerifyEmailPage`
+  wired to the existing token endpoints; account page shows verification state + resend.
+- **Encrypted secrets store:** `integration_secrets` — AES-256-GCM (`lib/secrets.ts`),
+  master key `SECRETS_ENCRYPTION_KEY`; write-only admin API; configured-flag responses only.
+- **Admin → Integrations page** (`/admin/integrations/:provider`) with Supabase, Resend,
+  Bachs and Google sections: save config, save/replace/clear secrets, real "Test connection"
+  calls, last-test + last-webhook timestamps, real Bachs webhook URL
+  (`<API_PUBLIC_URL>/api/v1/webhooks/bachs`), Google setup guide with the real JS origin.
+- **Resend email:** `modules/email/` — HTTP provider, branded HTML templates (verification,
+  reset, order confirmation/status), `email_deliveries` log; notifications emit emails.
+- **Store settings:** extended `store_settings` (description, website URL, currency symbol,
+  timezone, business email, WhatsApp, support hours, 5 social URLs, maintenance mode);
+  `GET /settings/public` (storefront-safe) + admin `general`/`contact`/`wholesale` PUTs;
+  storefront footer bound to public settings; empty fields hidden.
+- **Dashboard gaps:** processing-order count, collected-today revenue, pending-refund tiles.
+- **Dynamic Bachs credentials:** checkout/webhook provider resolves admin-stored credentials
+  per environment with env-var fallback.
+- **New env vars:** `SECRETS_ENCRYPTION_KEY`, `API_PUBLIC_URL`, `GOOGLE_CLIENT_ID` (fallback).
+
+### Migration
+
+`20261220090000_integrations_secrets` — `integration_configs`, `integration_secrets`,
+`email_deliveries`; `users.google_id`, `terms_accepted_at`, nullable `password_hash`;
+12 new `store_settings` columns. Idempotent plain SQL (WIN1252 dev DB cannot encode the ₦
+literal — `currency_symbol` is nullable and the app falls back to `₦`).
+
+### Verification
+
+| Check         | Result                                                                          |
+| ------------- | ------------------------------------------------------------------------------- |
+| `pnpm lint`   | Pass (2 pre-existing warnings)                                                  |
+| `pnpm typecheck` | Pass                                                                       |
+| `pnpm test`   | 122 API + 8 web/shared pass (11 new: secrets round-trip/tamper, integration CRUD, env switching, resend runtime gating, config merge, test/webhook recording) |
+| `pnpm build`  | Pass — admin integrations chunk 13.1 kB (3.6 kB gzip), lazy-loaded              |
+| Live smoke    | `/settings/public` 200; register → unverified CUSTOMER; forgot-password neutral; integration save/secret/test verified with real admin session (fake key → provider HTTP 400 recorded); secrets never returned |
+
+### Awaiting external credentials
+
+- Resend: real API key + verified sender domain.
+- Bachs: sandbox/live API + webhook secrets; register the displayed webhook URL in the dashboard.
+- Google: real OAuth client ID (Google Cloud); add the deployment origin to authorized JS origins.
+- Supabase: project URL + keys if Supabase features are adopted (currently used for health checks).

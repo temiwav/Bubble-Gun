@@ -61,8 +61,11 @@ export function AdminDashboardPage() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <Stat label="Pending" value={data.ordersByStatus.pending} />
             <Stat label="Confirmed" value={data.ordersByStatus.confirmed} />
+            <Stat label="Processing" value={data.ordersByStatus.processing} />
             <Stat label="Delivered" value={data.ordersByStatus.delivered} />
             <Stat label="Cancelled" value={data.ordersByStatus.cancelled} />
+            <Stat label="Collected today" value={formatNaira(data.totals.collectedToday)} />
+            <Stat label="Pending refunds" value={data.totals.pendingRefunds} />
             <Stat label="Low stock" value={data.totals.lowStockCount} />
             <Stat label="Out of stock" value={data.totals.outOfStockCount} />
           </div>

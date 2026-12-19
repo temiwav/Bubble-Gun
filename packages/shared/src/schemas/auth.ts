@@ -14,18 +14,33 @@ export const emailSchema = z
   .max(320)
   .transform((v) => v.toLowerCase().trim());
 
-export const registerSchema = z.object({
-  email: emailSchema,
-  password: passwordSchema,
-  firstName: z.string().trim().min(1).max(80),
-  lastName: z.string().trim().min(1).max(80),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9\s-]{7,20}$/, 'Invalid phone number')
-    .optional(),
-});
+export const registerSchema = z
+  .object({
+    email: emailSchema,
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, 'Please confirm your password'),
+    firstName: z.string().trim().min(1).max(80),
+    lastName: z.string().trim().min(1).max(80),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9\s-]{7,20}$/, 'Invalid phone number')
+      .optional(),
+    acceptTerms: z.literal(true, {
+      error: 'You must accept the terms and conditions',
+    }),
+  })
+  .refine((v) => v.password === v.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
 export type RegisterInput = z.infer<typeof registerSchema>;
+
+/** Google sign-in: the frontend sends the Google-issued ID token (credential). */
+export const googleAuthSchema = z.object({
+  idToken: z.string().min(20).max(4096),
+});
+export type GoogleAuthInput = z.infer<typeof googleAuthSchema>;
 
 export const loginSchema = z.object({
   email: emailSchema,

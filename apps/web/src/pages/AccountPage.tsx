@@ -2,7 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiDelete, apiPatch, apiPost } from '@/lib/api-client';
 import type { Address } from '@/lib/types';
-import { useAddresses, useMe, useUpdateProfile } from '@/features/auth/use-auth';
+import {
+  useAddresses,
+  useMe,
+  useRequestVerification,
+  useUpdateProfile,
+} from '@/features/auth/use-auth';
 import { usePageMeta } from '@/lib/use-page-meta';
 
 const inputClass =
@@ -13,6 +18,7 @@ export function AccountPage() {
   const { data: me, isLoading } = useMe();
   const { data: addresses } = useAddresses(Boolean(me));
   const updateProfile = useUpdateProfile();
+  const requestVerification = useRequestVerification();
   const queryClient = useQueryClient();
   const [profile, setProfile] = useState<{
     firstName: string;
@@ -63,6 +69,26 @@ export function AccountPage() {
         <h1 className="font-display text-2xl font-extrabold">My account</h1>
         <p className="mt-1 text-sm text-white/60">
           {me.email} · {me.role} · {me.emailVerified ? 'email verified' : 'email not verified'}
+          {!me.emailVerified && (
+            <button
+              type="button"
+              disabled={requestVerification.isPending}
+              onClick={() =>
+                requestVerification.mutate(undefined, {
+                  onSuccess: (r) =>
+                    setMessage(
+                      r.devToken
+                        ? 'Verification link generated (check server log in dev mode).'
+                        : 'Verification email sent — check your inbox.',
+                    ),
+                  onError: () => setMessage('Could not send verification email.'),
+                })
+              }
+              className="ml-2 rounded-full bg-white/10 px-3 py-0.5 text-xs text-brand-aqua-300 hover:bg-white/15"
+            >
+              {requestVerification.isPending ? 'Sending…' : 'Resend verification'}
+            </button>
+          )}
         </p>
         <form onSubmit={saveProfile} className="mt-5 flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">

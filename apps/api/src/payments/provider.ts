@@ -42,6 +42,12 @@ export interface PaymentProvider {
   /** Optional: providers that support server-initiated refunds. */
   createRefund?(req: ProviderRefundRequest): Promise<{ refundId: string }>;
   /**
+   * Optional: resolve fresh credentials (e.g. from the admin-managed
+   * integration store) before use. Called by payment paths before
+   * createCheckoutSession/verifyWebhookSignature.
+   */
+  refreshCredentials?(): Promise<void>;
+  /**
    * Verify the authenticity of a webhook. `rawBody` is the exact bytes received —
    * verification happens before JSON parsing.
    */
@@ -261,6 +267,76 @@ export function createMockProvider(webBaseUrl: string): PaymentProvider {
       } catch {
         return { ok: false, reason: 'bad_json' };
       }
+    },
+  };
+}
+
+// ── Dynamic provider (Iteration 6) ──────────────────────────────
+
+export type ResolvedBachs = {
+  environment: 'sandbox' | 'live';
+  apiKey: string;
+  webhookSecret: string | null;
+};
+
+/**
+ * Resolves payment credentials per request: admin-managed integration secrets
+ * take precedence, then env-var credentials, then the mock fallback (dev only).
+ * Caches the resolved provider for `ttlMs` to avoid a DB hit per request.
+ */
+export function createDynamicProvider(opts: {
+  resolveBachs: () => Promise<ResolvedBachs | null>;
+  envBachs: BachsConfig | null;
+  mock: PaymentProvider;
+  ttlMs?: number;
+}): PaymentProvider {
+  const ttl = opts.ttlMs ?? 30_000;
+  let cached: { provider: PaymentProvider; at: number } | null = null;
+
+  async function resolve(): Promise<PaymentProvider> {
+    if (cached && Date.now() - cached.at < ttl) return cached.provider;
+    let provider = opts.mock;
+    const runtime = await opts.resolveBachs().catch(() => null);
+    const bachsConfig: BachsConfig | null = runtime
+      ? {
+          baseUrl:
+            runtime.environment === 'live'
+              ? 'https://api.bachs.io'
+              : 'https://sandbox-api.bachs.io',
+          secretKey: runtime.apiKey,
+          webhookSecret: runtime.webhookSecret ?? '',
+        }
+      : opts.envBachs;
+    if (bachsConfig?.secretKey) provider = createBachsProvider(bachsConfig);
+    cached = { provider, at: Date.now() };
+    return provider;
+  }
+
+  return {
+    name: 'DYNAMIC',
+    async refreshCredentials() {
+      cached = null;
+      await resolve();
+    },
+    async createCheckoutSession(req) {
+      return (await resolve()).createCheckoutSession(req);
+    },
+    async createRefund(req) {
+      const p = await resolve();
+      if (!p.createRefund) {
+        throw new PaymentProviderError('Active provider does not support refunds', 'REJECTED');
+      }
+      return p.createRefund(req);
+    },
+    verifyWebhookSignature(headers, rawBody) {
+      if (!cached?.provider) {
+        throw new PaymentProviderError(
+          'Payment provider not initialized — call refreshCredentials() first',
+          'MISCONFIGURED',
+          500,
+        );
+      }
+      return cached.provider.verifyWebhookSignature(headers, rawBody);
     },
   };
 }

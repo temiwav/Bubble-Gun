@@ -97,8 +97,10 @@ function fakeDb() {
 const registerInput = {
   email: 'ada@example.com',
   password: 'Passw0rd!',
+  confirmPassword: 'Passw0rd!',
   firstName: 'Ada',
   lastName: 'Lovelace',
+  acceptTerms: true as const,
 };
 
 describe('auth service', () => {
@@ -107,8 +109,8 @@ describe('auth service', () => {
     const svc = createAuthService({ db, sessionTtlDays: 30 });
     const user = await svc.register(registerInput);
     expect(user.role).toBe('CUSTOMER');
-    expect(users[0]!.passwordHash.startsWith('$argon2id$')).toBe(true);
-    expect(await argon2.verify(users[0]!.passwordHash, 'Passw0rd!')).toBe(true);
+    expect(users[0]!.passwordHash!.startsWith('$argon2id$')).toBe(true);
+    expect(await argon2.verify(users[0]!.passwordHash!, 'Passw0rd!')).toBe(true);
   });
 
   it('rejects duplicate emails', async () => {

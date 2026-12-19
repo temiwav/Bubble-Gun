@@ -9,11 +9,15 @@ import {
   useUpsertZone,
   useDeleteZone,
 } from '@/features/admin/use-management';
+import { useSaveSettingsSection } from '@/features/admin/use-integrations';
+import { Link } from 'react-router-dom';
 import { Card, Loading, btnDanger, btnPrimary, inputCls } from '@/components/admin/ui';
 
 export function AdminSettingsPage() {
   const { data: s, isLoading } = useStoreSettings();
   const update = useUpdateBusinessSettings();
+  const saveGeneral = useSaveSettingsSection('general');
+  const saveContact = useSaveSettingsSection('contact');
   const [form, setForm] = useState<Record<string, unknown>>({});
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
@@ -26,7 +30,7 @@ export function AdminSettingsPage() {
   const f = form as Required<typeof s>;
   const set = (k: string, v: unknown) => setForm({ ...form, [k]: v });
   const bool = (k: string) => Boolean(f[k as keyof typeof f]);
-  const save = (body: unknown, mut: { mutate: (v: unknown, o?: object) => void }) =>
+  const save = <T,>(body: T, mut: { mutate: (v: T, o?: object) => void }) =>
     mut.mutate(body, {
       onSuccess: () => {
         setSaved('Saved');
@@ -41,6 +45,9 @@ export function AdminSettingsPage() {
       <div className="flex items-center gap-4">
         <h1 className="font-display text-3xl font-extrabold">Settings</h1>
         {saved && <span className="text-sm text-brand-aqua-300">{saved}</span>}
+        <Link to="/admin/integrations" className="ml-auto text-sm text-brand-aqua-300 hover:underline">
+          Integrations →
+        </Link>
       </div>
       {error && (
         <p className="rounded-lg bg-rose-500/15 px-4 py-2 text-sm text-rose-300">{error}</p>
@@ -138,6 +145,40 @@ export function AdminSettingsPage() {
             onChange={(e) => set('podCommitmentFeePercent', e.target.value || null)}
           />
         </label>
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={bool('maintenanceMode')}
+              onChange={(e) => set('maintenanceMode', e.target.checked)}
+            />
+            Maintenance mode
+          </label>
+          <span className="text-xs text-white/40">Timezone: Africa/Lagos · Currency: NGN (₦)</span>
+          <button
+            type="button"
+            className={btnPrimary}
+            disabled={saveGeneral.isPending}
+            onClick={() =>
+              save(
+                {
+                  storeName: f.storeName,
+                  tagline: f.tagline,
+                  storeDescription: f.storeDescription,
+                  logoUrl: f.logoUrl,
+                  websiteUrl: f.websiteUrl,
+                  currency: 'NGN',
+                  currencySymbol: '₦',
+                  timezone: 'Africa/Lagos',
+                  maintenanceMode: bool('maintenanceMode'),
+                },
+                saveGeneral,
+              )
+            }
+          >
+            Save storefront
+          </button>
+        </div>
         <button
           type="button"
           className={`${btnPrimary} mt-4`}
@@ -170,6 +211,67 @@ export function AdminSettingsPage() {
           }
         >
           Save business settings
+        </button>
+      </Card>
+
+      <Card title="Contact & social media">
+        <p className="mb-3 text-xs text-white/50">
+          Empty fields are hidden on the storefront automatically.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(
+            [
+              ['storeDescription', 'Store description'],
+              ['websiteUrl', 'Website URL'],
+              ['businessEmail', 'Business email'],
+              ['supportEmail', 'Support email'],
+              ['supportPhone', 'Support phone'],
+              ['whatsappNumber', 'WhatsApp number'],
+              ['supportHours', 'Support hours'],
+              ['businessAddress', 'Business address'],
+              ['instagramUrl', 'Instagram URL'],
+              ['facebookUrl', 'Facebook URL'],
+              ['tiktokUrl', 'TikTok URL'],
+              ['xUrl', 'X / Twitter URL'],
+              ['youtubeUrl', 'YouTube URL'],
+            ] as const
+          ).map(([k, label]) => (
+            <label key={k} className="text-xs text-white/60">
+              {label}
+              <input
+                className={`${inputCls} mt-1 w-full`}
+                value={(f[k] as string) ?? ''}
+                onChange={(e) => set(k, e.target.value)}
+              />
+            </label>
+          ))}
+        </div>
+        <button
+          type="button"
+          className={`${btnPrimary} mt-4`}
+          disabled={saveContact.isPending}
+          onClick={() =>
+            save(
+              {
+                storeDescription: (f.storeDescription as string) || null,
+                websiteUrl: (f.websiteUrl as string) || null,
+                businessEmail: (f.businessEmail as string) || null,
+                supportEmail: (f.supportEmail as string) || null,
+                supportPhone: (f.supportPhone as string) || null,
+                whatsappNumber: (f.whatsappNumber as string) || null,
+                supportHours: (f.supportHours as string) || null,
+                businessAddress: (f.businessAddress as string) || null,
+                instagramUrl: (f.instagramUrl as string) || null,
+                facebookUrl: (f.facebookUrl as string) || null,
+                tiktokUrl: (f.tiktokUrl as string) || null,
+                xUrl: (f.xUrl as string) || null,
+                youtubeUrl: (f.youtubeUrl as string) || null,
+              },
+              saveContact,
+            )
+          }
+        >
+          Save contact settings
         </button>
       </Card>
     </div>

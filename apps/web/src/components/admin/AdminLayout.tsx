@@ -18,6 +18,7 @@ const NAV = [
   { to: '/admin/staff', label: 'Staff & roles' },
   { to: '/admin/audit-logs', label: 'Audit log' },
   { to: '/admin/settings', label: 'Settings' },
+  { to: '/admin/integrations', label: 'Integrations' },
 ];
 
 function Links({ onNavigate }: { onNavigate?: () => void }) {

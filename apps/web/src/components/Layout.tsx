@@ -6,6 +6,7 @@ import { ApiStatusBadge } from '@/features/health/ApiStatusBadge';
 import { useCart } from '@/features/cart/use-cart';
 import { useWishlist } from '@/features/wishlist/use-wishlist';
 import { useLogout, useMe } from '@/features/auth/use-auth';
+import { usePublicSettings } from '@/features/settings/use-public-settings';
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
@@ -16,6 +17,7 @@ export function Layout() {
   const { data: me } = useMe();
   const { data: cart } = useCart();
   const { data: wishlist } = useWishlist();
+  const { data: settings } = usePublicSettings();
   const logout = useLogout();
   const navigate = useNavigate();
 
@@ -89,9 +91,51 @@ export function Layout() {
 
       <footer className="border-t border-white/10 py-8 text-center text-sm text-white/50">
         <p>
-          {BRAND.name} — {BRAND.tagline}
+          {settings?.storeName ?? BRAND.name} — {settings?.tagline ?? BRAND.tagline}
         </p>
-        <p className="mt-1">Wholesale bubble guns, machines &amp; party packs.</p>
+        <p className="mt-1">
+          {settings?.storeDescription ?? 'Wholesale bubble guns, machines & party packs.'}
+        </p>
+        {(settings?.supportEmail || settings?.supportPhone || settings?.whatsappNumber) && (
+          <p className="mt-1">
+            {settings.supportEmail && (
+              <a href={`mailto:${settings.supportEmail}`} className="hover:text-white">
+                {settings.supportEmail}
+              </a>
+            )}
+            {settings.supportPhone && ` · ${settings.supportPhone}`}
+            {settings.whatsappNumber && ` · WhatsApp ${settings.whatsappNumber}`}
+          </p>
+        )}
+        {settings?.supportHours && <p className="mt-1">{settings.supportHours}</p>}
+        {(settings?.instagramUrl ||
+          settings?.facebookUrl ||
+          settings?.tiktokUrl ||
+          settings?.xUrl ||
+          settings?.youtubeUrl) && (
+          <p className="mt-2 flex justify-center gap-3">
+            {settings.instagramUrl && (
+              <a href={settings.instagramUrl} target="_blank" rel="noreferrer" className="hover:text-white">Instagram</a>
+            )}
+            {settings.facebookUrl && (
+              <a href={settings.facebookUrl} target="_blank" rel="noreferrer" className="hover:text-white">Facebook</a>
+            )}
+            {settings.tiktokUrl && (
+              <a href={settings.tiktokUrl} target="_blank" rel="noreferrer" className="hover:text-white">TikTok</a>
+            )}
+            {settings.xUrl && (
+              <a href={settings.xUrl} target="_blank" rel="noreferrer" className="hover:text-white">X</a>
+            )}
+            {settings.youtubeUrl && (
+              <a href={settings.youtubeUrl} target="_blank" rel="noreferrer" className="hover:text-white">YouTube</a>
+            )}
+          </p>
+        )}
+        {settings?.maintenanceMode && (
+          <p className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
+            The store is temporarily in maintenance mode.
+          </p>
+        )}
       </footer>
     </div>
   );
