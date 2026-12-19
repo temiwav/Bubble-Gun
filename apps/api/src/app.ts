@@ -227,7 +227,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(`${API_PREFIX}/admin/orders`, createAdminOrdersRouter(db, orders));
   app.use(`${API_PREFIX}/admin`, createAdminRouter(db, admin, storage));
   app.use(`${API_PREFIX}/admin`, createManagementRouter(management, admin, db));
-  app.use(`${API_PREFIX}/internal`, createInternalRouter({ payments }));
+  app.use(`${API_PREFIX}/internal`, createInternalRouter({ payments, email }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
