@@ -47,6 +47,8 @@ export interface PaymentProvider {
    * createCheckoutSession/verifyWebhookSignature.
    */
   refreshCredentials?(): Promise<void>;
+  /** Optional: the name of the currently resolved provider (dynamic wrappers). */
+  resolvedProviderName?(): Promise<string>;
   /**
    * Verify the authenticity of a webhook. `rawBody` is the exact bytes received —
    * verification happens before JSON parsing.
@@ -287,7 +289,8 @@ export type ResolvedBachs = {
 export function createDynamicProvider(opts: {
   resolveBachs: () => Promise<ResolvedBachs | null>;
   envBachs: BachsConfig | null;
-  mock: PaymentProvider;
+  /** Dev-only fallback; null in production so missing credentials fail loudly per request. */
+  mock: PaymentProvider | null;
   ttlMs?: number;
 }): PaymentProvider {
   const ttl = opts.ttlMs ?? 30_000;
@@ -308,12 +311,22 @@ export function createDynamicProvider(opts: {
         }
       : opts.envBachs;
     if (bachsConfig?.secretKey) provider = createBachsProvider(bachsConfig);
+    if (!provider) {
+      throw new PaymentProviderError(
+        'No payment provider configured — set Bachs credentials in admin → Integrations or via env vars',
+        'MISCONFIGURED',
+        500,
+      );
+    }
     cached = { provider, at: Date.now() };
     return provider;
   }
 
   return {
     name: 'DYNAMIC',
+    async resolvedProviderName() {
+      return (await resolve()).name;
+    },
     async refreshCredentials() {
       cached = null;
       await resolve();

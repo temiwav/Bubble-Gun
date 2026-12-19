@@ -39,11 +39,18 @@ export function createPaymentsRouter(
   });
 
   /**
-   * Dev-only simulated payment — only mounted when PAYMENT_PROVIDER=mock.
+   * Dev-only simulated payment — never mounted in production, and only active
+   * while the resolved provider is the mock (admin-configured Bachs disables it).
    * Runs the same confirmation/failure path as a verified webhook.
    */
-  if (provider.name === 'MOCK' && env.NODE_ENV !== 'production') {
+  if (env.NODE_ENV !== 'production') {
     router.post('/simulate', validate({ body: simulatePaymentSchema }), async (_req, res) => {
+      const resolved = provider.resolvedProviderName
+        ? await provider.resolvedProviderName()
+        : provider.name;
+      if (resolved !== 'MOCK') {
+        throw HttpError.notFound('Payment simulation is only available with the mock provider');
+      }
       const { reference, outcome } = res.locals.validated!.body as SimulatePaymentInput;
       res.json({ data: await payments.simulate(reference, outcome) });
     });

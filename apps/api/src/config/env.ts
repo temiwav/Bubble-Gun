@@ -24,6 +24,13 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().default('uploads'),
   /** Public path prefix the local storage provider returns for stored objects. */
   UPLOAD_PUBLIC_URL: z.string().default('/uploads'),
+  /**
+   * SameSite attribute for session/guest cookies. 'lax' is correct when the web
+   * app and API share a registrable domain (app.bubblerush.ng + api.bubblerush.ng).
+   * Use 'none' only for cross-site deployments (e.g. *.vercel.app + *.onrender.com)
+   * — browsers then require Secure, which is automatic in production.
+   */
+  COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   /** Set to return verification/reset tokens in API responses (dev only; never in production). */
   EXPOSE_DEV_TOKENS: z
     .string()
@@ -65,6 +72,36 @@ const envSchema = z.object({
    */
   GOOGLE_CLIENT_ID: z.string().default(''),
   /** Supabase project URL/anon key are stored as integration config, not env. */
+}).superRefine((env, ctx) => {
+  if (env.NODE_ENV === 'production') {
+    if (env.SECRETS_ENCRYPTION_KEY === 'dev-insecure-secrets-key-change-me') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SECRETS_ENCRYPTION_KEY'],
+        message: 'SECRETS_ENCRYPTION_KEY must be set to a random value in production',
+      });
+    }
+    if (env.EXPOSE_DEV_TOKENS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EXPOSE_DEV_TOKENS'],
+        message: 'EXPOSE_DEV_TOKENS must be false in production',
+      });
+    }
+    for (const [key, value] of [
+      ['CORS_ORIGINS', env.CORS_ORIGINS.join(',')],
+      ['WEB_BASE_URL', env.WEB_BASE_URL],
+      ['API_PUBLIC_URL', env.API_PUBLIC_URL],
+    ] as const) {
+      if (/localhost|127\.0\.0\.1/.test(value)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `${key} must not contain localhost origins in production`,
+        });
+      }
+    }
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

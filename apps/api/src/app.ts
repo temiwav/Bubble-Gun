@@ -118,7 +118,7 @@ export function createApp(deps: AppDeps): Express {
             webhookSecret: env.BACHS_WEBHOOK_SECRET,
           }
         : null,
-    mock: createMockProvider(env.WEB_BASE_URL),
+    mock: env.NODE_ENV === 'production' ? null : createMockProvider(env.WEB_BASE_URL),
   });
   const notifications = createNotificationsService(
     db,

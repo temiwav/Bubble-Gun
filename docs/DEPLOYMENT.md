@@ -43,6 +43,11 @@ pnpm dev                        # API on :4000, web on :5173 (Vite proxies /api)
 | `CHECKOUT_SESSION_TTL_MINUTES`  | no       | `60`                           | Checkout session + inventory reservation lifetime             |
 | `RESERVATION_SWEEP_INTERVAL_MS` | no       | `60000`                        | In-process sweep for expired reservations; `0` disables       |
 | `GUEST_ORDER_TOKEN_DAYS`        | no       | `30`                           | Guest order access-token lifetime                             |
+| `COOKIE_SAME_SITE`              | no       | `lax`                          | `lax` for same-site deploys; `none` only for cross-site hosts (requires HTTPS) |
+
+**Production env validation (fail-fast):** when `NODE_ENV=production`, boot refuses
+`SECRETS_ENCRYPTION_KEY=dev-insecure-secrets-key-change-me`, `EXPOSE_DEV_TOKENS=true`,
+and any `localhost`/`127.0.0.1` value in `CORS_ORIGINS`, `WEB_BASE_URL` or `API_PUBLIC_URL`.
 | `SECRETS_ENCRYPTION_KEY`        | prod     | dev placeholder                | Master key for encrypted integration secrets — **set a random 32-byte value in production** (`openssl rand -base64 32`) |
 | `API_PUBLIC_URL`                | prod     | `http://localhost:4000`        | Public API origin — used for the Bachs webhook URL and Google OAuth notes shown in admin |
 | `GOOGLE_CLIENT_ID`              | no       | —                              | Env fallback Google OAuth client ID; the admin UI (Integrations → Google) is the primary source |
@@ -93,6 +98,23 @@ refused/unsafe in production (`mock` refuses to initialise when `NODE_ENV=produc
 - **Bachs webhook:** `POST {api}/api/v1/webhooks/bachs` must be publicly reachable over HTTPS;
   register it in the Bachs dashboard and put the `whsec_…` in `BACHS_WEBHOOK_SECRET`.
 
+### Managed hosting alternative (recommended for launch)
+
+A VPS is not required — the stack deploys cleanly to managed platforms. `render.yaml`
+at the repo root is a working blueprint (secrets left `sync: false`).
+
+| Component | Recommended | Alternatives | Notes |
+| --------- | ----------- | ------------ | ----- |
+| Web (static SPA) | **Vercel** (free hobby) or Render Static | Netlify, Cloudflare Pages | Set `VITE_API_BASE_URL=https://api.<domain>` at build time; SPA fallback to `index.html` is on by default |
+| API (Express) | **Render** Web Service (starter, ~$7/mo) | Railway, Fly.io | Node 22, `pnpm` build; **needs an always-on plan** — free tiers sleep and stop the in-process reservation sweep |
+| PostgreSQL | **Neon** free tier or Render PG (~$6/mo) | Supabase, Railway | `DATABASE_URL` pooled connection; enable PITR/backups |
+| Product images | **Render persistent disk** (2 GB, ~$0.50/mo) mounted at `UPLOAD_DIR` | Cloudflare R2 / S3 later | `LocalStorageProvider` works unchanged on a persistent disk; ephemeral FS loses uploads on redeploy |
+
+**Same-site requirement:** deploy web and API under the same registrable domain
+(`app.<domain>` + `api.<domain>`) so `SameSite=Lax` session cookies are sent on API
+calls. Cross-site hosts (e.g. `*.vercel.app` + `*.onrender.com`) require
+`COOKIE_SAME_SITE=none` — prefer the same-domain layout.
+
 ### Health checks & monitoring
 
 - Liveness: `GET /api/v1/health` → `{"status":"ok"}`.
@@ -133,3 +155,60 @@ refused/unsafe in production (`mock` refuses to initialise when `NODE_ENV=produc
 `.github/workflows/ci.yml` — Postgres 16 service → install → `db:validate` → `db:generate` →
 `db:deploy` (real migration test on PG16) → lint → format → typecheck → tests → build.
 Branch protection should require this workflow before merge.
+
+## Deployment sequence (first launch)
+
+1. **Provision** managed Postgres → copy `DATABASE_URL`. No seed needed in production.
+2. **Run migrations** from CI or a shell: `DATABASE_URL=… pnpm db:deploy`
+   (`prisma migrate deploy` — forward-only, additive; never `migrate reset`).
+3. **Deploy the API** (Render blueprint or own infra) with the env vars above;
+   verify `GET /api/v1/health/ready` returns 200.
+4. **Deploy the web app** with `VITE_API_BASE_URL` pointing at the API origin.
+5. **DNS** once a domain is chosen — `app.<domain>` → web, `api.<domain>` → API:
+
+   | Record | Host | Value                        |
+   | ------ | ---- | ---------------------------- |
+   | `CNAME` | `app` | web host target (e.g. `cname.vercel-dns.com`) |
+   | `CNAME` | `api` | API host target (e.g. `bubblerush-api.onrender.com`) |
+   | `A`/`ALIAS` | `@` (optional) | apex → web host |
+
+   Then update `CORS_ORIGINS`, `WEB_BASE_URL`, `API_PUBLIC_URL` to the real domains.
+6. **Provision the first admin** (no hardcoded credentials): run the seed's admin
+   upsert once against production — `DATABASE_URL=… pnpm --filter @bubblerush/api db:seed` —
+   or create an ADMIN row via a one-off `tsx` script with a strong random password,
+   then rotate it on first login.
+7. **Configure integrations** in admin → Integrations: Resend key + verified sender
+   domain; Google client ID + authorized JS origin `https://app.<domain>`; Bachs
+   sandbox keys — register `https://api.<domain>/api/v1/webhooks/bachs` in the Bachs
+   dashboard with the sandbox webhook secret.
+8. **Run the smoke-test checklist below**, then switch Bachs to live keys only
+   after a verified sandbox order.
+
+## Production smoke-test checklist
+
+- [ ] Register a customer → verification email arrives via Resend → link verifies.
+- [ ] Log in / log out; session cookie `HttpOnly; Secure; SameSite=Lax`.
+- [ ] Forgot password → reset email → new password works; old sessions revoked.
+- [ ] Google sign-in creates a `CUSTOMER` (check DB `role`/`google_id`).
+- [ ] Admin login → dashboard loads with real stats; customer session gets 403 on `/admin/*`.
+- [ ] Browse products incl. images (persistent disk/object storage).
+- [ ] Cart → checkout → Bachs **sandbox** checkout completes; order becomes CONFIRMED
+      only after the webhook (check `lastWebhookAt` on the Bachs integration view).
+- [ ] Replay/duplicate webhook does not double-confirm (idempotency).
+- [ ] Pay-on-delivery order: commitment fee paid online ≠ fully paid; COD balance outstanding.
+- [ ] Order confirmation + status emails arrive and render correctly.
+- [ ] Admin: order status update, internal note, COD balance collection.
+- [ ] Store settings: change a social URL → storefront footer updates; clear it → disappears.
+- [ ] Mobile viewport check on home, product, cart, checkout, admin.
+- [ ] Restart API → data persists (orders, settings, users intact).
+
+## Known production blockers
+
+- **Uploads on ephemeral FS:** `LocalStorageProvider` writes to `UPLOAD_DIR` — on Render
+  attach the persistent disk from `render.yaml`, or swap in an S3/R2 provider.
+- **Always-on API:** the reservation sweep runs in-process; sleeping free tiers let
+  abandoned checkouts hold stock until the instance wakes.
+- **Postgres backups:** managed provider PITR + nightly `pg_dump` per the backup
+  section — verify a restore before launch.
+- **Integration credentials:** Resend key/domain, Google client ID, Bachs sandbox→live
+  keys all still required (see section above and `ITERATION_PROGRESS.md`).
