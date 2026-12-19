@@ -15,7 +15,11 @@ export type AuthServiceDeps = {
   db: PrismaClient;
   sessionTtlDays: number;
   /** Called when a verification/reset token is issued (send email, log, etc.). */
-  onTokenIssued?: (user: User, type: VerificationTokenType, rawToken: string) => void;
+  onTokenIssued?: (
+    user: User,
+    type: VerificationTokenType,
+    rawToken: string,
+  ) => void | Promise<void>;
 };
 
 /** Argon2id hashing parameters (OWASP-recommended baseline). */
@@ -257,7 +261,10 @@ export function createAuthService({ db, sessionTtlDays, onTokenIssued }: AuthSer
         },
       }),
     ]);
-    onTokenIssued?.(user, type, raw);
+    // Await the send when the callback returns a promise — serverless runtimes
+    // can freeze post-response fire-and-forget work before it completes, which
+    // silently drops the delivery log row even when the email was sent.
+    await Promise.resolve(onTokenIssued?.(user, type, raw)).catch(() => undefined);
     return raw;
   }
 

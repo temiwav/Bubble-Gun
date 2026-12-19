@@ -97,9 +97,12 @@ export function createApp(deps: AppDeps): Express {
         type === 'PASSWORD_RESET'
           ? email.sendPasswordResetEmail(user, rawToken)
           : email.sendVerificationEmail(user, rawToken);
+      // Awaited by issueVerificationToken so the delivery always completes —
+      // also tracked so any long-running server drain stays a harmless no-op.
       trackTask(
         task.catch((e) => deps.logger.error({ err: e, type }, 'Auth email delivery failed')),
       );
+      return task;
       if (env.NODE_ENV === 'development') {
         deps.logger.debug({ rawToken }, 'Dev verification token');
       }
