@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { HomePage } from '@/pages/HomePage';
 import { ProductsPage } from '@/pages/ProductsPage';
@@ -78,8 +78,13 @@ import { useMe } from '@/features/auth/use-auth';
 
 function RequireAuth() {
   const { data: me, isLoading } = useMe();
+  const location = useLocation();
   if (isLoading) return <p className="py-24 text-center text-white/60">Loading…</p>;
-  return me ? <Outlet /> : <Navigate to="/login" replace />;
+  if (!me) {
+    const next = encodeURIComponent(location.pathname + location.search);
+    return <Navigate to={`/login?next=${next}`} replace />;
+  }
+  return <Outlet />;
 }
 
 function RequireStaff() {

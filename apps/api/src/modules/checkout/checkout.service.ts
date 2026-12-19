@@ -515,8 +515,8 @@ export function createCheckoutService(deps: CheckoutDeps) {
       currency: 'NGN',
       reference: paymentReference,
       customerEmail: input.contact.email,
-      successUrl: `${deps.webBaseUrl}/payment/result?order=${orderNumber}`,
-      cancelUrl: `${deps.webBaseUrl}/payment/result?order=${orderNumber}&cancelled=1`,
+      successUrl: `${deps.webBaseUrl}/payment/result?order=${orderNumber}&reference=${paymentReference}`,
+      cancelUrl: `${deps.webBaseUrl}/payment/result?order=${orderNumber}&reference=${paymentReference}&cancelled=1`,
       metadata: { orderNumber, paymentId: payment.id },
       expiresInMinutes: deps.checkoutTtlMinutes,
       idempotencyKey: payment.id,
@@ -539,6 +539,7 @@ export function createCheckoutService(deps: CheckoutDeps) {
     const notifications = deps.notifications;
     await notifications?.emit({ userId: user?.id, email: input.contact.email }, 'order.placed', {
       orderNumber,
+      payUrl: session.checkoutUrl,
     });
 
     return {

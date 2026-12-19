@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiClientError } from '@/lib/api-client';
 import { useLogin } from '@/features/auth/use-auth';
 import { usePageMeta } from '@/lib/use-page-meta';
@@ -11,6 +11,10 @@ const inputClass =
 export function LoginPage() {
   usePageMeta('Sign in', 'Sign in to your BubbleRush account.');
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = params.get('next');
+  // Only same-origin paths are honoured — never an absolute/external URL.
+  const dest = next && next.startsWith('/') ? next : '/';
   const login = useLogin();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,7 +26,7 @@ export function LoginPage() {
     login.mutate(
       { email, password },
       {
-        onSuccess: () => navigate('/'),
+        onSuccess: () => navigate(dest),
         onError: (err) =>
           setError(err instanceof ApiClientError ? err.message : 'Sign-in failed. Try again.'),
       },
@@ -33,7 +37,7 @@ export function LoginPage() {
     <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-white/5 p-8">
       <h1 className="font-display text-3xl font-extrabold">Sign in</h1>
       <div className="mt-6">
-        <GoogleSignInButton onError={setError} onSuccess={() => navigate('/')} />
+        <GoogleSignInButton onError={setError} onSuccess={() => navigate(dest)} />
       </div>
       <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
         <label className="flex flex-col gap-1 text-sm text-white/80">

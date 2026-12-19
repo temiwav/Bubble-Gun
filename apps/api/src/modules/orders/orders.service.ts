@@ -79,10 +79,11 @@ export function createOrdersService(db: PrismaClient, notifications?: Notificati
 
   async function getForUser(userId: string, orderNumber: string) {
     const order = await db.order.findFirst({
-      where: { orderNumber, userId },
+      where: { orderNumber },
       include: ORDER_INCLUDE,
     });
     if (!order) throw HttpError.notFound('Order not found');
+    if (order.userId !== userId) throw HttpError.forbidden('This order belongs to another account');
     return serializeOrder(order);
   }
 

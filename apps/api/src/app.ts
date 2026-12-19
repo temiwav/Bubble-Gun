@@ -130,6 +130,7 @@ export function createApp(deps: AppDeps): Express {
     db,
     createLogNotificationProvider(deps.logger),
     email,
+    env.WEB_BASE_URL,
   );
   const checkout = createCheckoutService({
     db,

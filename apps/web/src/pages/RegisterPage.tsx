@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiClientError } from '@/lib/api-client';
 import { useRegister } from '@/features/auth/use-auth';
 import { usePageMeta } from '@/lib/use-page-meta';
@@ -11,6 +11,9 @@ const inputClass =
 export function RegisterPage() {
   usePageMeta('Create account', 'Create a BubbleRush wholesale account.');
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = params.get('next');
+  const dest = next && next.startsWith('/') ? next : '/';
   const register = useRegister();
   const [form, setForm] = useState({
     firstName: '',
@@ -48,7 +51,7 @@ export function RegisterPage() {
         ...(form.phone ? { phone: form.phone } : {}),
       },
       {
-        onSuccess: () => navigate('/'),
+        onSuccess: () => navigate(dest),
         onError: (err) =>
           setError(err instanceof ApiClientError ? err.message : 'Registration failed.'),
       },
@@ -59,7 +62,7 @@ export function RegisterPage() {
     <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-white/5 p-8">
       <h1 className="font-display text-3xl font-extrabold">Create account</h1>
       <div className="mt-6">
-        <GoogleSignInButton onError={setError} onSuccess={() => navigate('/')} />
+        <GoogleSignInButton onError={setError} onSuccess={() => navigate(dest)} />
       </div>
       <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3">

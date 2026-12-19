@@ -823,6 +823,9 @@ model Notification {
   title          String
   body           String
   data           Json?
+  /// Idempotency key (e.g. "order.placed:BR-…") — prevents duplicate notification
+  /// sends when webhooks or callbacks are redelivered.
+  dedupeKey      String?             @unique @map("dedupe_key")
   status         NotificationStatus  @default(PENDING)
   sentAt         DateTime?           @map("sent_at")
   readAt         DateTime?           @map("read_at")

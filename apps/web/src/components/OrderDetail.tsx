@@ -134,6 +134,17 @@ export function OrderSummaryCard({ order }: { order: OrderView }) {
           <p className="mt-2 text-xs text-white/50">Note: {order.customerNote}</p>
         )}
         <h3 className="mt-5 font-display font-bold">Payments</h3>
+        {(() => {
+          const pending = order.payments.find((p) => p.status === 'PENDING' && p.checkoutUrl);
+          return pending?.checkoutUrl ? (
+            <a
+              href={pending.checkoutUrl}
+              className="mt-3 inline-block rounded-full bg-brand-gradient px-6 py-2 font-display font-bold"
+            >
+              Complete payment
+            </a>
+          ) : null;
+        })()}
         <ul className="mt-2 flex flex-col gap-2 text-sm">
           {order.payments.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-3">

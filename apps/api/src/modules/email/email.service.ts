@@ -2,9 +2,11 @@ import type { Logger } from 'pino';
 import type { PrismaClient } from '@prisma/client';
 import {
   orderEmailTemplate,
+  orderReceiptEmailTemplate,
   passwordResetTemplate,
   verifyEmailTemplate,
 } from './templates.js';
+import type { ReceiptItem } from './templates.js';
 import type { IntegrationCredentialsService } from '../integrations/integrations.service.js';
 
 /**
@@ -29,6 +31,14 @@ export type EmailService = {
     title: string,
     orderNumber: string,
     detail?: string,
+    orderUrl?: string,
+  ): Promise<void>;
+  sendOrderReceiptEmail(
+    recipient: { email: string; firstName: string },
+    args: Omit<Parameters<typeof orderReceiptEmailTemplate>[0], 'firstName' | 'orderUrl' | 'items'> & {
+      items: ReceiptItem[];
+    },
+    orderUrl: string,
   ): Promise<void>;
 };
 
@@ -119,19 +129,32 @@ export function createEmailService(deps: {
         template: 'auth.password_reset',
       });
     },
-    async sendOrderEmail(recipient, title, orderNumber, detail) {
+    async sendOrderEmail(recipient, title, orderNumber, detail, orderUrl) {
       const t = orderEmailTemplate({
         firstName: recipient.firstName,
         title,
         orderNumber,
         detail,
-        orderUrl: `${webBaseUrl}/orders/${orderNumber}`,
+        orderUrl: orderUrl ?? `${webBaseUrl}/orders/${orderNumber}`,
       });
       await send({
         to: recipient.email,
         subject: t.subject,
         html: t.html,
         template: 'order.notification',
+      });
+    },
+    async sendOrderReceiptEmail(recipient, args, orderUrl) {
+      const t = orderReceiptEmailTemplate({
+        ...args,
+        firstName: recipient.firstName,
+        orderUrl,
+      });
+      await send({
+        to: recipient.email,
+        subject: t.subject,
+        html: t.html,
+        template: `order.${args.mode === 'CONFIRMED' ? 'payment_receipt' : 'payment_pending'}`,
       });
     },
   };

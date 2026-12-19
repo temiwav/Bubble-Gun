@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { usePaymentStatus } from '@/features/checkout/use-checkout';
+import { useMe } from '@/features/auth/use-auth';
 import type { PaymentStatusView } from '@/lib/types';
 import { usePageMeta } from '@/lib/use-page-meta';
 
@@ -50,6 +51,24 @@ export function PaymentResultPage() {
   );
 }
 
+/** Confirmed-payment panel — authed customers go to their order page, guests to tracking. */
+function SuccessBody({ orderNumber }: { orderNumber: string | null }) {
+  const { data: me } = useMe();
+  const to = orderNumber ? (me ? `/orders/${orderNumber}` : `/track-order?orderNumber=${orderNumber}`) : '/orders';
+  return (
+    <div className="mt-6 rounded-2xl border border-brand-aqua-400/40 bg-brand-aqua-500/10 p-6">
+      <p className="font-display text-xl font-bold">Payment confirmed</p>
+      <p className="mt-2 text-sm text-white/70">Your order {orderNumber} is confirmed.</p>
+      <Link
+        to={to}
+        className="mt-4 inline-block rounded-full bg-brand-gradient px-6 py-2 font-display font-bold"
+      >
+        View order
+      </Link>
+    </div>
+  );
+}
+
 function StatusBody({
   status,
   isLoading,
@@ -71,20 +90,7 @@ function StatusBody({
     );
   }
   if (status.status === 'SUCCEEDED') {
-    return (
-      <div className="mt-6 rounded-2xl border border-brand-aqua-400/40 bg-brand-aqua-500/10 p-6">
-        <p className="font-display text-xl font-bold">Payment confirmed</p>
-        <p className="mt-2 text-sm text-white/70">
-          Your order {status.order.orderNumber} is confirmed.
-        </p>
-        <Link
-          to={orderNumber ? `/track-order?orderNumber=${orderNumber}` : '/orders'}
-          className="mt-4 inline-block rounded-full bg-brand-gradient px-6 py-2 font-display font-bold"
-        >
-          View order
-        </Link>
-      </div>
-    );
+    return <SuccessBody orderNumber={status.order.orderNumber ?? orderNumber} />;
   }
   return (
     <div className="mt-6 rounded-2xl border border-brand-neon-pink/40 bg-brand-neon-pink/10 p-6">
