@@ -33,3 +33,4 @@ apps/api/.pgdata/
 apps/web/test-results/
 test-results/
 supabase/.temp/
+vercel.env
