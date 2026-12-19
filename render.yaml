@@ -26,7 +26,17 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        sync: false # managed Postgres connection string (Neon/Supabase/Render PG)
+        sync: false # Supabase transaction pooler (:6543, ?pgbouncer=true)
+      - key: DIRECT_URL
+        sync: false # Supabase session pooler (:5432) — used by prisma migrate
+      - key: SUPABASE_URL
+        value: https://gxdtsiiuznwmksldptgy.supabase.co
+      - key: SUPABASE_PUBLISHABLE_KEY
+        value: sb_publishable_TZIes1nIZYprkYaMMKFwGQ_bji9RQAA
+      - key: SUPABASE_JWKS_URL
+        value: https://gxdtsiiuznwmksldptgy.supabase.co/auth/v1/.well-known/jwks.json
+      - key: SUPABASE_SECRET_KEY
+        sync: false # sb_secret_… — set from the rotated key, backend-only
       - key: SECRETS_ENCRYPTION_KEY
         sync: false # openssl rand -base64 32
       - key: CORS_ORIGINS

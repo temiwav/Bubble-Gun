@@ -21,6 +21,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://bubblerush:bubblerush@localhost:5432/bubblerush?schema=public
+      DIRECT_URL: postgresql://bubblerush:bubblerush@localhost:5432/bubblerush?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

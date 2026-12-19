@@ -11,8 +11,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -168,20 +169,20 @@ model User {
   createdAt       DateTime     @default(now()) @map("created_at")
   updatedAt       DateTime     @updatedAt @map("updated_at")
 
-  sessions          Session[]
+  sessions           Session[]
   verificationTokens VerificationToken[]
-  addresses         Address[]
-  cart              Cart?
-  wishlist          Wishlist?
-  orders            Order[]
-  couponRedemptions CouponRedemption[]
-  notifications     Notification[]
-  activityLogs      AdminActivityLog[]
-  refundsRequested  Refund[]           @relation("RefundRequestedBy")
-  refundsReviewed   Refund[]           @relation("RefundReviewedBy")
+  addresses          Address[]
+  cart               Cart?
+  wishlist           Wishlist?
+  orders             Order[]
+  couponRedemptions  CouponRedemption[]
+  notifications      Notification[]
+  activityLogs       AdminActivityLog[]
+  refundsRequested   Refund[]             @relation("RefundRequestedBy")
+  refundsReviewed    Refund[]             @relation("RefundReviewedBy")
   inventoryMovements InventoryMovement[]
-  balancesCollected Payment[]          @relation("BalanceCollectedBy")
-  orderNotes        OrderNote[]
+  balancesCollected  Payment[]            @relation("BalanceCollectedBy")
+  orderNotes         OrderNote[]
   orderStatusChanges OrderStatusHistory[]
 
   @@index([role])
@@ -211,13 +212,13 @@ model Session {
 /// Single-use token for email verification and password reset flows. The raw token is
 /// sent to the user's email; only its SHA-256 hash is stored.
 model VerificationToken {
-  id         String                 @id @default(cuid())
-  userId     String                 @map("user_id")
-  type       VerificationTokenType
-  tokenHash  String                 @unique @map("token_hash")
-  expiresAt  DateTime               @map("expires_at")
-  usedAt     DateTime?              @map("used_at")
-  createdAt  DateTime               @default(now()) @map("created_at")
+  id        String                @id @default(cuid())
+  userId    String                @map("user_id")
+  type      VerificationTokenType
+  tokenHash String                @unique @map("token_hash")
+  expiresAt DateTime              @map("expires_at")
+  usedAt    DateTime?             @map("used_at")
+  createdAt DateTime              @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -319,11 +320,11 @@ model ProductVariant {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  product    Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
-  inventory  Inventory?
-  images     ProductImage[]
-  cartItems  CartItem[]
-  orderItems OrderItem[]
+  product      Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventory    Inventory?
+  images       ProductImage[]
+  cartItems    CartItem[]
+  orderItems   OrderItem[]
   reservations InventoryReservation[]
   movements    InventoryMovement[]
 
@@ -554,8 +555,8 @@ model Order {
   createdAt            DateTime           @default(now()) @map("created_at")
   updatedAt            DateTime           @updatedAt @map("updated_at")
 
-  user             User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
-  coupon           Coupon?           @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  user             User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  coupon           Coupon?                @relation(fields: [couponId], references: [id], onDelete: SetNull)
   items            OrderItem[]
   payments         Payment[]
   delivery         Delivery?
@@ -707,8 +708,8 @@ model OrderStatusHistory {
   note      String?
   createdAt DateTime    @default(now()) @map("created_at")
 
-  order Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  actor User?  @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([orderId, createdAt])
   @@map("order_status_history")
@@ -722,8 +723,8 @@ model OrderNote {
   body      String
   createdAt DateTime @default(now()) @map("created_at")
 
-  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  author User?  @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  order  Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  author User? @relation(fields: [authorId], references: [id], onDelete: SetNull)
 
   @@index([orderId, createdAt])
   @@map("order_notes")
@@ -732,16 +733,16 @@ model OrderNote {
 /// Immutable stock-adjustment ledger written inside the same transaction as the
 /// inventory update — before/after quantities make tampering visible.
 model InventoryMovement {
-  id            String   @id @default(cuid())
-  variantId     String   @map("variant_id")
+  id           String   @id @default(cuid())
+  variantId    String   @map("variant_id")
   /// Signed change to quantity_on_hand (+ restock, − deduction/correction).
-  delta         Int
-  onHandBefore  Int      @map("on_hand_before")
-  onHandAfter   Int      @map("on_hand_after")
-  reason        String
-  note          String?
-  actorId       String?  @map("actor_id")
-  createdAt     DateTime @default(now()) @map("created_at")
+  delta        Int
+  onHandBefore Int      @map("on_hand_before")
+  onHandAfter  Int      @map("on_hand_after")
+  reason       String
+  note         String?
+  actorId      String?  @map("actor_id")
+  createdAt    DateTime @default(now()) @map("created_at")
 
   variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
   actor   User?          @relation(fields: [actorId], references: [id], onDelete: SetNull)
@@ -811,20 +812,20 @@ model Delivery {
 // ─────────────────────────────────────────────────────────────
 
 model Notification {
-  id        String              @id @default(cuid())
+  id             String              @id @default(cuid())
   /// Registered recipient; null for guest-order emails.
-  userId    String?             @map("user_id")
+  userId         String?             @map("user_id")
   /// Raw recipient address for guests (registered users resolve via userId).
-  recipientEmail String?        @map("recipient_email")
-  channel   NotificationChannel
-  type      String
-  title     String
-  body      String
-  data      Json?
-  status    NotificationStatus  @default(PENDING)
-  sentAt    DateTime?           @map("sent_at")
-  readAt    DateTime?           @map("read_at")
-  createdAt DateTime            @default(now()) @map("created_at")
+  recipientEmail String?             @map("recipient_email")
+  channel        NotificationChannel
+  type           String
+  title          String
+  body           String
+  data           Json?
+  status         NotificationStatus  @default(PENDING)
+  sentAt         DateTime?           @map("sent_at")
+  readAt         DateTime?           @map("read_at")
+  createdAt      DateTime            @default(now()) @map("created_at")
 
   user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -870,45 +871,45 @@ model StoreSettings {
   podCommitmentFeePercent  Decimal? @map("pod_commitment_fee_percent") @db.Decimal(5, 2)
   defaultLowStockThreshold Int      @default(10) @map("default_low_stock_threshold")
   /// Delivery method configuration. Express is always 2× the standard fee.
-  standardDeliveryFee       Decimal  @default(2500) @map("standard_delivery_fee") @db.Decimal(12, 2)
-  pickupFee                 Decimal  @default(0) @map("pickup_fee") @db.Decimal(12, 2)
-  standardDeliveryEstimate  String   @default("3–7 business days") @map("standard_delivery_estimate")
-  expressDeliveryEstimate   String   @default("1–3 business days") @map("express_delivery_estimate")
-  pickupEstimate            String   @default("About 6 hours") @map("pickup_estimate")
+  standardDeliveryFee      Decimal  @default(2500) @map("standard_delivery_fee") @db.Decimal(12, 2)
+  pickupFee                Decimal  @default(0) @map("pickup_fee") @db.Decimal(12, 2)
+  standardDeliveryEstimate String   @default("3–7 business days") @map("standard_delivery_estimate")
+  expressDeliveryEstimate  String   @default("1–3 business days") @map("express_delivery_estimate")
+  pickupEstimate           String   @default("About 6 hours") @map("pickup_estimate")
   /// Branding & contact settings shown on the storefront and receipts.
-  logoUrl                   String?  @map("logo_url")
-  businessAddress           String?  @map("business_address")
+  logoUrl                  String?  @map("logo_url")
+  businessAddress          String?  @map("business_address")
   /// Instructions shown for STORE_PICKUP orders (address, hours).
-  pickupInfo                String?  @map("pickup_info")
+  pickupInfo               String?  @map("pickup_info")
   /// Prefix for generated order numbers (BR-YYYY-#######).
-  orderNumberPrefix         String   @default("BR") @map("order_number_prefix")
+  orderNumberPrefix        String   @default("BR") @map("order_number_prefix")
   /// Per-method availability toggles for checkout.
-  standardDeliveryEnabled   Boolean  @default(true) @map("standard_delivery_enabled")
-  expressDeliveryEnabled    Boolean  @default(true) @map("express_delivery_enabled")
-  storePickupEnabled        Boolean  @default(true) @map("store_pickup_enabled")
+  standardDeliveryEnabled  Boolean  @default(true) @map("standard_delivery_enabled")
+  expressDeliveryEnabled   Boolean  @default(true) @map("express_delivery_enabled")
+  storePickupEnabled       Boolean  @default(true) @map("store_pickup_enabled")
   /// Email notification toggles (provider delivery is still best-effort).
-  notifyOrderPlaced         Boolean  @default(true) @map("notify_order_placed")
-  notifyPaymentConfirmed    Boolean  @default(true) @map("notify_payment_confirmed")
-  notifyOrderFulfilled      Boolean  @default(true) @map("notify_order_fulfilled")
+  notifyOrderPlaced        Boolean  @default(true) @map("notify_order_placed")
+  notifyPaymentConfirmed   Boolean  @default(true) @map("notify_payment_confirmed")
+  notifyOrderFulfilled     Boolean  @default(true) @map("notify_order_fulfilled")
   /// Storefront identity & public contact details (Iteration 6).
-  storeDescription          String?  @map("store_description")
-  websiteUrl                String?  @map("website_url")
-  businessEmail             String?  @map("business_email")
-  whatsappNumber            String?  @map("whatsapp_number")
-  supportHours              String?  @map("support_hours")
-  instagramUrl              String?  @map("instagram_url")
-  facebookUrl               String?  @map("facebook_url")
-  tiktokUrl                 String?  @map("tiktok_url")
-  xUrl                      String?  @map("x_url")
-  youtubeUrl                String?  @map("youtube_url")
+  storeDescription         String?  @map("store_description")
+  websiteUrl               String?  @map("website_url")
+  businessEmail            String?  @map("business_email")
+  whatsappNumber           String?  @map("whatsapp_number")
+  supportHours             String?  @map("support_hours")
+  instagramUrl             String?  @map("instagram_url")
+  facebookUrl              String?  @map("facebook_url")
+  tiktokUrl                String?  @map("tiktok_url")
+  xUrl                     String?  @map("x_url")
+  youtubeUrl               String?  @map("youtube_url")
   /// Null falls back to ₦ at the application layer (the literal is not stored
   /// as a column default because non-UTF8 dev databases cannot encode it).
-  currencySymbol            String?  @map("currency_symbol")
-  timezone                  String   @default("Africa/Lagos")
+  currencySymbol           String?  @map("currency_symbol")
+  timezone                 String   @default("Africa/Lagos")
   /// When enabled the storefront shows a maintenance notice instead of checkout.
-  maintenanceMode           Boolean  @default(false) @map("maintenance_mode")
+  maintenanceMode          Boolean  @default(false) @map("maintenance_mode")
   /// Optional floor for the COD commitment fee (absolute NGN amount).
-  minCommitmentFee          Decimal? @map("min_commitment_fee") @db.Decimal(12, 2)
+  minCommitmentFee         Decimal? @map("min_commitment_fee") @db.Decimal(12, 2)
   updatedAt                DateTime @updatedAt @map("updated_at")
 
   @@map("store_settings")
@@ -922,22 +923,22 @@ model StoreSettings {
 /// One row per provider ("supabase", "resend", "bachs", "google").
 /// Secret values live in IntegrationSecret (AES-256-GCM encrypted).
 model IntegrationConfig {
-  id              String   @id @default(cuid())
-  provider        String   @unique // 'supabase' | 'resend' | 'bachs' | 'google'
+  id              String    @id @default(cuid())
+  provider        String    @unique // 'supabase' | 'resend' | 'bachs' | 'google'
   /// Provider-managed environment selector where applicable (e.g. bachs sandbox/live).
-  environment     String   @default("sandbox")
+  environment     String    @default("sandbox")
   /// Whether the integration is enabled for use by the app.
-  enabled         Boolean  @default(false)
+  enabled         Boolean   @default(false)
   /// Non-secret settings (project URL, sender name, feature flags, ...).
-  config          Json     @default("{}")
+  config          Json      @default("{}")
   /// Last connectivity test result.
   lastTestedAt    DateTime? @map("last_tested_at")
   lastTestOk      Boolean?  @map("last_test_ok")
   lastTestMessage String?   @map("last_test_message")
   /// Last inbound webhook/event observed for the provider.
   lastWebhookAt   DateTime? @map("last_webhook_at")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
 
   secrets IntegrationSecret[]
 
@@ -948,15 +949,15 @@ model IntegrationConfig {
 /// never returned through the API — only set/replace/clear and a boolean
 /// "configured" flag are exposed.
 model IntegrationSecret {
-  id          String   @id @default(cuid())
-  configId    String   @map("config_id")
+  id         String   @id @default(cuid())
+  configId   String   @map("config_id")
   /// Secret slot name, e.g. 'apiKey', 'serviceRoleKey', 'webhookSecret.sandbox'.
-  key         String
-  ciphertext  String   @map("ciphertext") // base64
-  iv          String   @map("iv")         // base64, 12 bytes
-  authTag     String   @map("auth_tag")   // base64, 16 bytes
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  key        String
+  ciphertext String   @map("ciphertext") // base64
+  iv         String   @map("iv") // base64, 12 bytes
+  authTag    String   @map("auth_tag") // base64, 16 bytes
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
   config IntegrationConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
 
@@ -966,17 +967,17 @@ model IntegrationSecret {
 
 /// Provider-level email delivery log (separate from customer-facing Notification rows).
 model EmailDelivery {
-  id          String   @id @default(cuid())
-  recipient   String
-  subject     String
+  id         String             @id @default(cuid())
+  recipient  String
+  subject    String
   /// Template/type key, e.g. 'auth.verify_email', 'order.placed'.
-  template    String
-  provider    String   @default("resend") // 'resend' | 'log'
+  template   String
+  provider   String             @default("resend") // 'resend' | 'log'
   /// Provider message id when the send succeeded.
-  providerId  String?  @map("provider_id")
-  status      NotificationStatus @default(PENDING)
-  error       String?
-  createdAt   DateTime @default(now()) @map("created_at")
+  providerId String?            @map("provider_id")
+  status     NotificationStatus @default(PENDING)
+  error      String?
+  createdAt  DateTime           @default(now()) @map("created_at")
 
   @@index([status, createdAt])
   @@index([recipient])

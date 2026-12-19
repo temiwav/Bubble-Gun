@@ -32,3 +32,4 @@ apps/api/.pgdata/
 # Test artifacts
 apps/web/test-results/
 test-results/
+supabase/.temp/

@@ -22,35 +22,40 @@ pnpm dev                        # API on :4000, web on :5173 (Vite proxies /api)
 
 ## API environment variables (`apps/api/.env`)
 
-| Variable                        | Required | Default                        | Description                                                   |
-| ------------------------------- | -------- | ------------------------------ | ------------------------------------------------------------- |
-| `NODE_ENV`                      | no       | `development`                  | `development` / `test` / `production`                         |
-| `PORT`                          | no       | `4000`                         | HTTP port                                                     |
-| `LOG_LEVEL`                     | no       | `info`                         | Pino level                                                    |
-| `CORS_ORIGINS`                  | no       | `http://localhost:5173`        | Comma-separated allowed origins (CSRF origin check + CORS)    |
-| `DATABASE_URL`                  | **yes**  | —                              | PostgreSQL connection string                                  |
-| `SESSION_TTL_DAYS`              | no       | `30`                           | Login session lifetime                                        |
-| `GUEST_CART_TTL_DAYS`           | no       | `30`                           | Guest cart expiry                                             |
-| `AUTH_RATE_LIMIT`               | no       | `20`                           | Requests / 15 min / IP on credential endpoints                |
-| `UPLOAD_DIR`                    | no       | `uploads`                      | Product-image storage directory (local provider)              |
-| `UPLOAD_PUBLIC_URL`             | no       | `/uploads`                     | Public URL prefix for stored images                           |
-| `EXPOSE_DEV_TOKENS`             | no       | `false`                        | Return verify/reset tokens in responses — **dev only**        |
-| `PAYMENT_PROVIDER`              | no       | `mock`                         | `mock` (dev) or `bachs`. Mock refuses to start in production. |
-| `BACHS_API_BASE_URL`            | bachs    | `https://sandbox-api.bachs.io` | Bachs API base                                                |
-| `BACHS_SECRET_KEY`              | bachs    | —                              | `sk_sandbox_…` / `sk_live_…`                                  |
-| `BACHS_WEBHOOK_SECRET`          | bachs    | —                              | `whsec_…` for `X-Bachs-Signature-V2` verification             |
-| `WEB_BASE_URL`                  | yes      | `http://localhost:5173`        | Public web origin (Bachs success/cancel redirects)            |
-| `CHECKOUT_SESSION_TTL_MINUTES`  | no       | `60`                           | Checkout session + inventory reservation lifetime             |
-| `RESERVATION_SWEEP_INTERVAL_MS` | no       | `60000`                        | In-process sweep for expired reservations; `0` disables       |
-| `GUEST_ORDER_TOKEN_DAYS`        | no       | `30`                           | Guest order access-token lifetime                             |
-| `COOKIE_SAME_SITE`              | no       | `lax`                          | `lax` for same-site deploys; `none` only for cross-site hosts (requires HTTPS) |
+| Variable                        | Required | Default                        | Description                                                                                                                                              |
+| ------------------------------- | -------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                      | no       | `development`                  | `development` / `test` / `production`                                                                                                                    |
+| `PORT`                          | no       | `4000`                         | HTTP port                                                                                                                                                |
+| `LOG_LEVEL`                     | no       | `info`                         | Pino level                                                                                                                                               |
+| `CORS_ORIGINS`                  | no       | `http://localhost:5173`        | Comma-separated allowed origins (CSRF origin check + CORS)                                                                                               |
+| `DATABASE_URL`                  | **yes**  | —                              | PostgreSQL connection string — in prod use the Supabase **transaction pooler** (`:6543`, `pgbouncer=true`)                                               |
+| `DIRECT_URL`                    | **yes**  | —                              | Direct/session-mode connection used by `prisma migrate` — Supabase **session pooler** (`:5432`). Set even in dev (same string as `DATABASE_URL` locally) |
+| `SUPABASE_URL`                  | no       | —                              | `https://gxdtsiiuznwmksldptgy.supabase.co` — informational; app Supabase config lives in admin → Integrations                                            |
+| `SUPABASE_PUBLISHABLE_KEY`      | no       | —                              | `sb_publishable_…` — public by design, safe to set                                                                                                       |
+| `SUPABASE_SECRET_KEY`           | no       | —                              | `sb_secret_…` — **backend-only**, set from the rotated key                                                                                               |
+| `SUPABASE_JWKS_URL`             | no       | —                              | `…/auth/v1/.well-known/jwks.json`                                                                                                                        |
+| `SESSION_TTL_DAYS`              | no       | `30`                           | Login session lifetime                                                                                                                                   |
+| `GUEST_CART_TTL_DAYS`           | no       | `30`                           | Guest cart expiry                                                                                                                                        |
+| `AUTH_RATE_LIMIT`               | no       | `20`                           | Requests / 15 min / IP on credential endpoints                                                                                                           |
+| `UPLOAD_DIR`                    | no       | `uploads`                      | Product-image storage directory (local provider)                                                                                                         |
+| `UPLOAD_PUBLIC_URL`             | no       | `/uploads`                     | Public URL prefix for stored images                                                                                                                      |
+| `EXPOSE_DEV_TOKENS`             | no       | `false`                        | Return verify/reset tokens in responses — **dev only**                                                                                                   |
+| `PAYMENT_PROVIDER`              | no       | `mock`                         | `mock` (dev) or `bachs`. Mock refuses to start in production.                                                                                            |
+| `BACHS_API_BASE_URL`            | bachs    | `https://sandbox-api.bachs.io` | Bachs API base                                                                                                                                           |
+| `BACHS_SECRET_KEY`              | bachs    | —                              | `sk_sandbox_…` / `sk_live_…`                                                                                                                             |
+| `BACHS_WEBHOOK_SECRET`          | bachs    | —                              | `whsec_…` for `X-Bachs-Signature-V2` verification                                                                                                        |
+| `WEB_BASE_URL`                  | yes      | `http://localhost:5173`        | Public web origin (Bachs success/cancel redirects)                                                                                                       |
+| `CHECKOUT_SESSION_TTL_MINUTES`  | no       | `60`                           | Checkout session + inventory reservation lifetime                                                                                                        |
+| `RESERVATION_SWEEP_INTERVAL_MS` | no       | `60000`                        | In-process sweep for expired reservations; `0` disables                                                                                                  |
+| `GUEST_ORDER_TOKEN_DAYS`        | no       | `30`                           | Guest order access-token lifetime                                                                                                                        |
+| `COOKIE_SAME_SITE`              | no       | `lax`                          | `lax` for same-site deploys; `none` only for cross-site hosts (requires HTTPS)                                                                           |
 
 **Production env validation (fail-fast):** when `NODE_ENV=production`, boot refuses
 `SECRETS_ENCRYPTION_KEY=dev-insecure-secrets-key-change-me`, `EXPOSE_DEV_TOKENS=true`,
 and any `localhost`/`127.0.0.1` value in `CORS_ORIGINS`, `WEB_BASE_URL` or `API_PUBLIC_URL`.
-| `SECRETS_ENCRYPTION_KEY`        | prod     | dev placeholder                | Master key for encrypted integration secrets — **set a random 32-byte value in production** (`openssl rand -base64 32`) |
-| `API_PUBLIC_URL`                | prod     | `http://localhost:4000`        | Public API origin — used for the Bachs webhook URL and Google OAuth notes shown in admin |
-| `GOOGLE_CLIENT_ID`              | no       | —                              | Env fallback Google OAuth client ID; the admin UI (Integrations → Google) is the primary source |
+| `SECRETS_ENCRYPTION_KEY` | prod | dev placeholder | Master key for encrypted integration secrets — **set a random 32-byte value in production** (`openssl rand -base64 32`) |
+| `API_PUBLIC_URL` | prod | `http://localhost:4000` | Public API origin — used for the Bachs webhook URL and Google OAuth notes shown in admin |
+| `GOOGLE_CLIENT_ID` | no | — | Env fallback Google OAuth client ID; the admin UI (Integrations → Google) is the primary source |
 
 ### Integration credentials (admin → Integrations)
 
@@ -58,12 +63,12 @@ Supabase, Resend, Bachs and Google credentials are primarily managed at
 **Settings → Integrations** (ADMIN only) and stored AES-256-GCM-encrypted in
 `integration_secrets`. Environment variables act as fallbacks only.
 
-| Provider  | Real URLs (generated from `API_PUBLIC_URL` / `WEB_BASE_URL`)                                |
-| --------- | ------------------------------------------------------------------------------------------- |
-| Bachs     | Webhook: `<API_PUBLIC_URL>/api/v1/webhooks/bachs` — register this exact URL in the Bachs dashboard, with the env-matching `webhookSecret` |
-| Google    | Authorized JavaScript origin: `<WEB_BASE_URL>` — configured in Google Cloud → Credentials. ID tokens are verified server-side; no client secret is needed |
-| Resend    | API key + verified sender domain at resend.com; sender email must belong to a verified domain |
-| Supabase  | `projectUrl` + `anonKey`/`serviceRoleKey` — used for health checks and future Supabase features |
+| Provider | Real URLs (generated from `API_PUBLIC_URL` / `WEB_BASE_URL`)                                                                                              |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bachs    | Webhook: `<API_PUBLIC_URL>/api/v1/webhooks/bachs` — register this exact URL in the Bachs dashboard, with the env-matching `webhookSecret`                 |
+| Google   | Authorized JavaScript origin: `<WEB_BASE_URL>` — configured in Google Cloud → Credentials. ID tokens are verified server-side; no client secret is needed |
+| Resend   | API key + verified sender domain at resend.com; sender email must belong to a verified domain                                                             |
+| Supabase | `projectUrl` + `anonKey`/`serviceRoleKey` — used for health checks and future Supabase features                                                           |
 
 **Never commit a real `.env`.** `EXPOSE_DEV_TOKENS=true` and `PAYMENT_PROVIDER=mock` are both
 refused/unsafe in production (`mock` refuses to initialise when `NODE_ENV=production`).
@@ -103,17 +108,34 @@ refused/unsafe in production (`mock` refuses to initialise when `NODE_ENV=produc
 A VPS is not required — the stack deploys cleanly to managed platforms. `render.yaml`
 at the repo root is a working blueprint (secrets left `sync: false`).
 
-| Component | Recommended | Alternatives | Notes |
-| --------- | ----------- | ------------ | ----- |
-| Web (static SPA) | **Vercel** (free hobby) or Render Static | Netlify, Cloudflare Pages | Set `VITE_API_BASE_URL=https://api.<domain>` at build time; SPA fallback to `index.html` is on by default |
-| API (Express) | **Render** Web Service (starter, ~$7/mo) | Railway, Fly.io | Node 22, `pnpm` build; **needs an always-on plan** — free tiers sleep and stop the in-process reservation sweep |
-| PostgreSQL | **Neon** free tier or Render PG (~$6/mo) | Supabase, Railway | `DATABASE_URL` pooled connection; enable PITR/backups |
-| Product images | **Render persistent disk** (2 GB, ~$0.50/mo) mounted at `UPLOAD_DIR` | Cloudflare R2 / S3 later | `LocalStorageProvider` works unchanged on a persistent disk; ephemeral FS loses uploads on redeploy |
+| Component        | Recommended                                                          | Alternatives              | Notes                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Web (static SPA) | **Vercel** (free hobby) or Render Static                             | Netlify, Cloudflare Pages | Set `VITE_API_BASE_URL=https://api.<domain>` at build time; SPA fallback to `index.html` is on by default                          |
+| API (Express)    | **Render** Web Service (starter, ~$7/mo)                             | Railway, Fly.io           | Node 22, `pnpm` build; **needs an always-on plan** — free tiers sleep and stop the in-process reservation sweep                    |
+| PostgreSQL       | **Supabase** `gxdtsiiuznwmksldptgy` (eu-west-1, PG 17)               | Neon, Railway             | Transaction pooler `:6543` for runtime, session pooler `:5432` as `DIRECT_URL` for `prisma migrate`; see "Supabase database" below |
+| Product images   | **Render persistent disk** (2 GB, ~$0.50/mo) mounted at `UPLOAD_DIR` | Cloudflare R2 / S3 later  | `LocalStorageProvider` works unchanged on a persistent disk; ephemeral FS loses uploads on redeploy                                |
 
 **Same-site requirement:** deploy web and API under the same registrable domain
 (`app.<domain>` + `api.<domain>`) so `SameSite=Lax` session cookies are sent on API
 calls. Cross-site hosts (e.g. `*.vercel.app` + `*.onrender.com`) require
 `COOKIE_SAME_SITE=none` — prefer the same-domain layout.
+
+### Supabase database
+
+The production database is Supabase project **Bubble-Gun** (`gxdtsiiuznwmksldptgy`,
+eu-west-1, Postgres 17). The full Prisma schema — 34 tables, 104 indexes, 45
+foreign keys — is applied to its `public` schema and recorded in
+`_prisma_migrations`, so `prisma migrate deploy`/`status` reconcile cleanly.
+
+- **Pooler strings** (dashboard → Connect, or `supabase projects api-keys`):
+  - Runtime: `DATABASE_URL=postgresql://postgres.gxdtsiiuznwmksldptgy:<DB_PASSWORD>@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true`
+  - Migrations: `DIRECT_URL=postgresql://postgres.gxdtsiiuznwmksldptgy:<DB_PASSWORD>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres`
+- **Row Level Security is enabled on every public table with no policies** —
+  PostgREST `anon`/`authenticated` roles get no access to business data; the API
+  connects as `postgres` (RLS-bypassing owner role), so Prisma is unaffected.
+  If direct browser reads are ever added, write explicit policies first.
+- The database password is **user-held only** — it is not stored in the repo or
+  recoverable via API. If lost, reset it in Dashboard → Settings → Database.
 
 ### Health checks & monitoring
 
@@ -158,25 +180,30 @@ Branch protection should require this workflow before merge.
 
 ## Deployment sequence (first launch)
 
-1. **Provision** managed Postgres → copy `DATABASE_URL`. No seed needed in production.
-2. **Run migrations** from CI or a shell: `DATABASE_URL=… pnpm db:deploy`
-   (`prisma migrate deploy` — forward-only, additive; never `migrate reset`).
+1. **Supabase DB is already migrated** (all 5 migrations applied to `public`,
+   recorded in `_prisma_migrations`). To re-verify: point `DIRECT_URL` at the
+   session pooler and run `pnpm db:deploy` — it should report no pending
+   migrations. Future schema changes ship as normal Prisma migrations.
+2. **Run migrations** for future releases from CI or a shell:
+   `DATABASE_URL=… DIRECT_URL=… pnpm db:deploy` (forward-only, additive;
+   never `migrate reset`).
 3. **Deploy the API** (Render blueprint or own infra) with the env vars above;
    verify `GET /api/v1/health/ready` returns 200.
 4. **Deploy the web app** with `VITE_API_BASE_URL` pointing at the API origin.
 5. **DNS** once a domain is chosen — `app.<domain>` → web, `api.<domain>` → API:
 
-   | Record | Host | Value                        |
-   | ------ | ---- | ---------------------------- |
-   | `CNAME` | `app` | web host target (e.g. `cname.vercel-dns.com`) |
-   | `CNAME` | `api` | API host target (e.g. `bubblerush-api.onrender.com`) |
-   | `A`/`ALIAS` | `@` (optional) | apex → web host |
+   | Record      | Host           | Value                                                |
+   | ----------- | -------------- | ---------------------------------------------------- |
+   | `CNAME`     | `app`          | web host target (e.g. `cname.vercel-dns.com`)        |
+   | `CNAME`     | `api`          | API host target (e.g. `bubblerush-api.onrender.com`) |
+   | `A`/`ALIAS` | `@` (optional) | apex → web host                                      |
 
    Then update `CORS_ORIGINS`, `WEB_BASE_URL`, `API_PUBLIC_URL` to the real domains.
-6. **Provision the first admin** (no hardcoded credentials): run the seed's admin
-   upsert once against production — `DATABASE_URL=… pnpm --filter @bubblerush/api db:seed` —
-   or create an ADMIN row via a one-off `tsx` script with a strong random password,
-   then rotate it on first login.
+
+6. **Provision the first admin** (no demo data, no hardcoded credentials):
+   `DATABASE_URL=<pooler> ADMIN_EMAIL=admin@<domain> ADMIN_PASSWORD=<strong> \
+pnpm --filter @bubblerush/api db:provision-admin` — upserts the admin and
+   resets its password hash; rotate the password on first login.
 7. **Configure integrations** in admin → Integrations: Resend key + verified sender
    domain; Google client ID + authorized JS origin `https://app.<domain>`; Bachs
    sandbox keys — register `https://api.<domain>/api/v1/webhooks/bachs` in the Bachs
