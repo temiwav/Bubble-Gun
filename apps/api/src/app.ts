@@ -13,7 +13,7 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { attachUser } from './middleware/auth.js';
 import { apiLimiter } from './middleware/rate-limit.js';
-import { originCheck } from './middleware/csrf.js';
+import { createOriginValidator, originCheck } from './middleware/csrf.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import { createAuthRouter } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
@@ -55,6 +55,8 @@ import {
 export type AppDeps = {
   logger: Logger;
   corsOrigins: string[];
+  /** Dev only: also trust http loopback origins on any port. */
+  allowDevLoopbackOrigins?: boolean;
   checkDatabase: () => Promise<boolean>;
   version: string;
   db: PrismaClient;
@@ -169,7 +171,15 @@ export function createApp(deps: AppDeps): Express {
     }),
   );
   app.use(helmet());
-  app.use(cors({ origin: deps.corsOrigins, credentials: true }));
+  const originOpts = { allowDevLoopback: deps.allowDevLoopbackOrigins === true };
+  const isTrustedOrigin = createOriginValidator(deps.corsOrigins, originOpts);
+  app.use(
+    cors({
+      // Reflect the request origin only when trusted — never a wildcard with credentials.
+      origin: (origin, cb) => cb(null, !origin || isTrustedOrigin(origin)),
+      credentials: true,
+    }),
+  );
   // Webhooks get the raw body before JSON parsing for signature verification.
   app.use(
     `${API_PREFIX}/webhooks`,
@@ -179,7 +189,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
   app.use(apiLimiter);
-  app.use(originCheck(deps.corsOrigins));
+  app.use(originCheck(deps.corsOrigins, originOpts));
   app.use(attachUser({ db }));
 
   // Locally stored product images (development storage provider).
