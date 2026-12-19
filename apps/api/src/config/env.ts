@@ -25,6 +25,21 @@ const envSchema = z.object({
   /** Public path prefix the local storage provider returns for stored objects. */
   UPLOAD_PUBLIC_URL: z.string().default('/uploads'),
   /**
+   * Object storage for product images. 'local' writes to UPLOAD_DIR (dev and
+   * persistent-disk hosts). 'supabase' writes to a public Supabase Storage
+   * bucket — required on ephemeral filesystems such as Vercel functions.
+   */
+  STORAGE_PROVIDER: z.enum(['local', 'supabase']).default('local'),
+  /** Supabase project URL — used by the supabase storage provider. */
+  SUPABASE_URL: z.string().url().optional(),
+  /**
+   * Supabase secret/service key — backend-only. Required by the supabase
+   * storage provider; never sent to the browser.
+   */
+  SUPABASE_SECRET_KEY: z.string().optional(),
+  /** Public Supabase Storage bucket holding product images. */
+  SUPABASE_STORAGE_BUCKET: z.string().default('product-images'),
+  /**
    * SameSite attribute for session/guest cookies. 'lax' is correct when the web
    * app and API share a registrable domain (app.bubblerush.ng + api.bubblerush.ng).
    * Use 'none' only for cross-site deployments (e.g. *.vercel.app + *.onrender.com)
@@ -55,6 +70,12 @@ const envSchema = z.object({
   RESERVATION_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).max(3_600_000).default(60_000),
   /** Guest order access-token lifetime in days. */
   GUEST_ORDER_TOKEN_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  /**
+   * Bearer token protecting GET/POST /api/v1/internal/sweep, invoked by the
+   * hosting platform's scheduler (e.g. Vercel Cron sends it automatically).
+   * When unset the endpoint is disabled — set a random value in production.
+   */
+  CRON_SECRET: z.string().default(''),
 
   // ── Integrations & secrets (Iteration 6) ─────────────────────
   /**
@@ -101,6 +122,13 @@ const envSchema = z.object({
         });
       }
     }
+  }
+  if (env.STORAGE_PROVIDER === 'supabase' && (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['SUPABASE_URL', 'SUPABASE_SECRET_KEY'],
+      message: 'STORAGE_PROVIDER=supabase requires SUPABASE_URL and SUPABASE_SECRET_KEY',
+    });
   }
 });
 

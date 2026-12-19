@@ -1,21 +1,9 @@
-import { createApp } from './app.js';
+import { createDefaultApp } from './default-app.js';
 import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
-import { checkDatabase, prisma } from './lib/prisma.js';
+import { prisma } from './lib/prisma.js';
 
-const version = process.env.npm_package_version ?? '0.1.0';
-
-const app = createApp({
-  logger,
-  // The deployed frontend origin (WEB_BASE_URL) is always trusted, plus the
-  // explicit CORS_ORIGINS allow-list. Loopback dev ports are allowed outside
-  // production so Vite's automatic port fallback can't break local auth.
-  corsOrigins: [...new Set([...env.CORS_ORIGINS, env.WEB_BASE_URL])],
-  allowDevLoopbackOrigins: env.NODE_ENV !== 'production',
-  checkDatabase,
-  version,
-  db: prisma,
-});
+const app = createDefaultApp();
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV }, 'BubbleRush API listening');

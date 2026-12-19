@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "pnpm install",
+  "buildCommand": "pnpm --filter @bubblerush/shared build && pnpm --filter @bubblerush/api exec prisma generate",
+  "functions": {
+    "api/[...path].ts": {
+      "maxDuration": 60,
+      "includeFiles": "src/**"
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/v1/internal/sweep",
+      "schedule": "0 * * * *"
+    }
+  ]
+}

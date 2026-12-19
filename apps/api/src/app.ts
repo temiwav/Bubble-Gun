@@ -28,8 +28,10 @@ import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { createAdminService } from './modules/admin/admin.service.js';
 import { createManagementRouter } from './modules/admin/management.routes.js';
 import { createManagementService } from './modules/admin/management.service.js';
-import { createStorageProvider } from './storage/storage.js';
+import { createStorageProvider, LocalStorageProvider } from './storage/storage.js';
 import type { StorageProvider } from './storage/storage.js';
+import { trackTask } from './lib/tasks.js';
+import { createInternalRouter } from './modules/internal/internal.routes.js';
 import { createCheckoutRouter } from './modules/checkout/checkout.routes.js';
 import { createCheckoutService } from './modules/checkout/checkout.service.js';
 import { createOrdersRouter, createAdminOrdersRouter } from './modules/orders/orders.routes.js';
@@ -66,8 +68,7 @@ export type AppDeps = {
 export function createApp(deps: AppDeps): Express {
   const app = express();
   const db = deps.db;
-  const storage =
-    deps.storage ?? createStorageProvider(resolve(env.UPLOAD_DIR), env.UPLOAD_PUBLIC_URL);
+  const storage = deps.storage ?? createStorageProvider();
 
   const integrations = createIntegrationCredentialsService({
     db,
@@ -96,7 +97,9 @@ export function createApp(deps: AppDeps): Express {
         type === 'PASSWORD_RESET'
           ? email.sendPasswordResetEmail(user, rawToken)
           : email.sendVerificationEmail(user, rawToken);
-      task.catch((e) => deps.logger.error({ err: e, type }, 'Auth email delivery failed'));
+      trackTask(
+        task.catch((e) => deps.logger.error({ err: e, type }, 'Auth email delivery failed')),
+      );
       if (env.NODE_ENV === 'development') {
         deps.logger.debug({ rawToken }, 'Dev verification token');
       }
@@ -140,7 +143,9 @@ export function createApp(deps: AppDeps): Express {
   // Scheduled sweep: expire stale payments and release their stock reservations
   // so abandoned checkouts cannot hold inventory forever. unref() keeps it from
   // blocking shutdown/tests. Disable with RESERVATION_SWEEP_INTERVAL_MS=0.
-  if (env.RESERVATION_SWEEP_INTERVAL_MS > 0) {
+  // Skipped on Vercel (functions freeze between invocations) — the platform's
+  // scheduler calls GET /api/v1/internal/sweep instead; see internal.routes.ts.
+  if (env.RESERVATION_SWEEP_INTERVAL_MS > 0 && !process.env.VERCEL) {
     let sweeping = false;
     const timer = setInterval(() => {
       if (sweeping) return;
@@ -192,8 +197,14 @@ export function createApp(deps: AppDeps): Express {
   app.use(originCheck(deps.corsOrigins, originOpts));
   app.use(attachUser({ db }));
 
-  // Locally stored product images (development storage provider).
-  app.use('/uploads', express.static(resolve(env.UPLOAD_DIR), { fallthrough: true, maxAge: '1h' }));
+  // Locally stored product images (only mounted when the local storage
+  // provider is active — Supabase objects are served from its public URLs).
+  if (storage instanceof LocalStorageProvider) {
+    app.use(
+      '/uploads',
+      express.static(resolve(env.UPLOAD_DIR), { fallthrough: true, maxAge: '1h' }),
+    );
+  }
 
   app.use(
     `${API_PREFIX}/health`,
@@ -216,6 +227,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(`${API_PREFIX}/admin/orders`, createAdminOrdersRouter(db, orders));
   app.use(`${API_PREFIX}/admin`, createAdminRouter(db, admin, storage));
   app.use(`${API_PREFIX}/admin`, createManagementRouter(management, admin, db));
+  app.use(`${API_PREFIX}/internal`, createInternalRouter({ payments }));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

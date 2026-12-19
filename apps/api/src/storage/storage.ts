@@ -1,5 +1,6 @@
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
-import { join, normalize, sep } from 'node:path';
+import { join, normalize, sep, resolve } from 'node:path';
+import { env } from '../config/env.js';
 
 /** Stored object descriptor returned to the database layer. */
 export interface StoredObject {
@@ -44,6 +45,64 @@ export class LocalStorageProvider implements StorageProvider {
   }
 }
 
-export function createStorageProvider(rootDir: string, publicBaseUrl?: string): StorageProvider {
-  return new LocalStorageProvider(rootDir, publicBaseUrl);
+/**
+ * Supabase Storage provider for hosts with ephemeral filesystems (Vercel
+ * functions). Objects go to a public bucket — product images are public by
+ * design — and are served from Supabase's CDN edge cache. The secret/service
+ * key is used server-side only; it is required because uploads bypass the
+ * bucket's row policies.
+ */
+export class SupabaseStorageProvider implements StorageProvider {
+  constructor(
+    private readonly supabaseUrl: string,
+    private readonly secretKey: string,
+    private readonly bucket: string,
+  ) {}
+
+  async put(storageKey: string, data: Buffer, contentType: string): Promise<StoredObject> {
+    const res = await fetch(
+      `${this.supabaseUrl}/storage/v1/object/${this.bucket}/${storageKey}`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: this.secretKey,
+          Authorization: `Bearer ${this.secretKey}`,
+          'Content-Type': contentType,
+          'x-upsert': 'true',
+        },
+        body: new Uint8Array(data),
+      },
+    );
+    if (!res.ok) {
+      throw new Error(`Supabase storage upload failed with HTTP ${res.status}`);
+    }
+    return {
+      storageKey,
+      url: `${this.supabaseUrl}/storage/v1/object/public/${this.bucket}/${storageKey}`,
+    };
+  }
+
+  async delete(storageKey: string): Promise<void> {
+    await fetch(`${this.supabaseUrl}/storage/v1/object/${this.bucket}/${storageKey}`, {
+      method: 'DELETE',
+      headers: {
+        apikey: this.secretKey,
+        Authorization: `Bearer ${this.secretKey}`,
+      },
+    }).catch(() => undefined);
+  }
+}
+
+export function createStorageProvider(rootDir?: string, publicBaseUrl?: string): StorageProvider {
+  if (env.STORAGE_PROVIDER === 'supabase') {
+    return new SupabaseStorageProvider(
+      env.SUPABASE_URL!,
+      env.SUPABASE_SECRET_KEY!,
+      env.SUPABASE_STORAGE_BUCKET,
+    );
+  }
+  return new LocalStorageProvider(
+    rootDir ?? resolve(env.UPLOAD_DIR),
+    publicBaseUrl ?? env.UPLOAD_PUBLIC_URL,
+  );
 }

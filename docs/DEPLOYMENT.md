@@ -37,8 +37,13 @@ pnpm dev                        # API on :4000, web on :5173 (Vite proxies /api)
 | `SESSION_TTL_DAYS`              | no       | `30`                           | Login session lifetime                                                                                                                                   |
 | `GUEST_CART_TTL_DAYS`           | no       | `30`                           | Guest cart expiry                                                                                                                                        |
 | `AUTH_RATE_LIMIT`               | no       | `20`                           | Requests / 15 min / IP on credential endpoints                                                                                                           |
-| `UPLOAD_DIR`                    | no       | `uploads`                      | Product-image storage directory (local provider)                                                                                                         |
-| `UPLOAD_PUBLIC_URL`             | no       | `/uploads`                     | Public URL prefix for stored images                                                                                                                      |
+| `UPLOAD_DIR`                    | no       | `uploads`                      | Product-image storage directory (local provider only)                                                                                                    |
+| `UPLOAD_PUBLIC_URL`             | no       | `/uploads`                     | Public URL prefix for stored images (local provider only)                                                                                                |
+| `STORAGE_PROVIDER`              | no       | `local`                        | `local` (dev/persistent disk) or `supabase` — **required on Vercel** (ephemeral FS)                                                                         |
+| `SUPABASE_URL`                  | supabase | —                              | `https://gxdtsiiuznwmksldptgy.supabase.co` — used by the supabase storage provider                                                                          |
+| `SUPABASE_SECRET_KEY`           | supabase | —                              | `sb_secret_…` — backend-only; required for Supabase Storage uploads                                                                                        |
+| `SUPABASE_STORAGE_BUCKET`       | no       | `product-images`               | Public Supabase Storage bucket for product images                                                                                                        |
+| `CRON_SECRET`                   | prod     | —                              | Bearer secret for `/api/v1/internal/sweep` — random value; Vercel Cron sends it automatically                                                              |
 | `EXPOSE_DEV_TOKENS`             | no       | `false`                        | Return verify/reset tokens in responses — **dev only**                                                                                                   |
 | `PAYMENT_PROVIDER`              | no       | `mock`                         | `mock` (dev) or `bachs`. Mock refuses to start in production.                                                                                            |
 | `BACHS_API_BASE_URL`            | bachs    | `https://sandbox-api.bachs.io` | Bachs API base                                                                                                                                           |
@@ -103,21 +108,27 @@ refused/unsafe in production (`mock` refuses to initialise when `NODE_ENV=produc
 - **Bachs webhook:** `POST {api}/api/v1/webhooks/bachs` must be publicly reachable over HTTPS;
   register it in the Bachs dashboard and put the `whsec_…` in `BACHS_WEBHOOK_SECRET`.
 
-### Managed hosting alternative (recommended for launch)
+### Vercel hosting (current architecture)
 
-A VPS is not required — the stack deploys cleanly to managed platforms. `render.yaml`
-at the repo root is a working blueprint (secrets left `sync: false`).
+The whole app deploys through **two Vercel projects** — no VPS, no other host.
 
-| Component        | Recommended                                                          | Alternatives              | Notes                                                                                                                              |
-| ---------------- | -------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Web (static SPA) | **Vercel** (free hobby) or Render Static                             | Netlify, Cloudflare Pages | Set `VITE_API_BASE_URL=https://api.<domain>` at build time; SPA fallback to `index.html` is on by default                          |
-| API (Express)    | **Render** Web Service (starter, ~$7/mo)                             | Railway, Fly.io           | Node 22, `pnpm` build; **needs an always-on plan** — free tiers sleep and stop the in-process reservation sweep                    |
-| PostgreSQL       | **Supabase** `gxdtsiiuznwmksldptgy` (eu-west-1, PG 17)               | Neon, Railway             | Transaction pooler `:6543` for runtime, session pooler `:5432` as `DIRECT_URL` for `prisma migrate`; see "Supabase database" below |
-| Product images   | **Render persistent disk** (2 GB, ~$0.50/mo) mounted at `UPLOAD_DIR` | Cloudflare R2 / S3 later  | `LocalStorageProvider` works unchanged on a persistent disk; ephemeral FS loses uploads on redeploy                                |
+| Component      | Hosting                                                          | Notes                                                                                                                                                        |
+| -------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Web (Vite SPA) | **Vercel project** rooted at `apps/web` (`apps/web/vercel.json`) | `VITE_API_BASE_URL=https://api.<domain>` set at build time; SPA fallback is default                                                                            |
+| API (Express)  | **Vercel project** rooted at `apps/api` (`apps/api/vercel.json`) | One serverless function `api/[...path].ts` wraps the unchanged Express app (`src/serverless.ts`); `maxDuration: 60`; hourly Vercel Cron hits `/api/v1/internal/sweep` (reservation expiry — the in-process interval only runs on long-lived hosts) |
+| PostgreSQL     | **Supabase** `gxdtsiiuznwmksldptgy` (eu-west-1, PG 17)           | Transaction pooler `:6543` for runtime, session pooler `:5432` as `DIRECT_URL` for `prisma migrate`; see "Supabase database" below                               |
+| Product images | **Supabase Storage** public bucket `product-images`              | `STORAGE_PROVIDER=supabase` + `SUPABASE_URL`/`SUPABASE_SECRET_KEY`; objects served from Supabase's CDN                                                          |
+
+**Function model:** `apps/api/api/[...path].ts` re-exports the handler in
+`src/serverless.ts`, which calls `createDefaultApp()` once per warm instance and
+drains fire-and-forget work (verification/reset emails) before the response
+completes — the runtime freezes on handler return, so nothing async may be
+detached without `trackTask`. The Prisma client is a module singleton; the
+Supabase transaction pooler caps server connections for concurrent functions.
 
 **Same-site requirement:** deploy web and API under the same registrable domain
 (`app.<domain>` + `api.<domain>`) so `SameSite=Lax` session cookies are sent on API
-calls. Cross-site hosts (e.g. `*.vercel.app` + `*.onrender.com`) require
+calls. Cross-site hosts (e.g. `*.vercel.app` for both) require
 `COOKIE_SAME_SITE=none` — prefer the same-domain layout.
 
 ### Supabase database
@@ -187,16 +198,20 @@ Branch protection should require this workflow before merge.
 2. **Run migrations** for future releases from CI or a shell:
    `DATABASE_URL=… DIRECT_URL=… pnpm db:deploy` (forward-only, additive;
    never `migrate reset`).
-3. **Deploy the API** (Render blueprint or own infra) with the env vars above;
-   verify `GET /api/v1/health/ready` returns 200.
-4. **Deploy the web app** with `VITE_API_BASE_URL` pointing at the API origin.
-5. **DNS** once a domain is chosen — `app.<domain>` → web, `api.<domain>` → API:
+3. **Deploy the API** — Vercel project rooted at `apps/api` (see the Vercel
+   section) with the env vars above + `CRON_SECRET`; verify
+   `GET /api/v1/health/ready` returns 200.
+4. **Deploy the web app** — Vercel project rooted at `apps/web` with
+   `VITE_API_BASE_URL` pointing at the API origin.
+5. **DNS** once a domain is chosen — `app.<domain>` → web project, `api.<domain>` →
+   API project. Assign the domains in each Vercel project's **Domains** tab; Vercel
+   shows the exact record it wants (typically):
 
-   | Record      | Host           | Value                                                |
-   | ----------- | -------------- | ---------------------------------------------------- |
-   | `CNAME`     | `app`          | web host target (e.g. `cname.vercel-dns.com`)        |
-   | `CNAME`     | `api`          | API host target (e.g. `bubblerush-api.onrender.com`) |
-   | `A`/`ALIAS` | `@` (optional) | apex → web host                                      |
+   | Record | Host | Value                                        |
+   | ------ | ---- | -------------------------------------------- |
+   | `CNAME` | `app` | `cname.vercel-dns.com`                       |
+   | `CNAME` | `api` | `cname.vercel-dns.com`                       |
+   | `A`/`ALIAS` | `@` (optional) | apex → web project                |
 
    Then update `CORS_ORIGINS`, `WEB_BASE_URL`, `API_PUBLIC_URL` to the real domains.
 
@@ -231,11 +246,11 @@ pnpm --filter @bubblerush/api db:provision-admin` — upserts the admin and
 
 ## Known production blockers
 
-- **Uploads on ephemeral FS:** `LocalStorageProvider` writes to `UPLOAD_DIR` — on Render
-  attach the persistent disk from `render.yaml`, or swap in an S3/R2 provider.
-- **Always-on API:** the reservation sweep runs in-process; sleeping free tiers let
-  abandoned checkouts hold stock until the instance wakes.
-- **Postgres backups:** managed provider PITR + nightly `pg_dump` per the backup
+- **Cron plan limit:** Vercel Hobby runs crons at most once per day; the sweep
+  schedule is hourly — stale reservations linger longer on Hobby until the plan
+  allows a tighter schedule (Pro) or an external scheduler pings the endpoint.
+- **Postgres backups:** Supabase daily backups + periodic `pg_dump` per the backup
   section — verify a restore before launch.
 - **Integration credentials:** Resend key/domain, Google client ID, Bachs sandbox→live
-  keys all still required (see section above and `ITERATION_PROGRESS.md`).
+  keys, and the Supabase `sb_secret` key all still required (see section above and
+  `ITERATION_PROGRESS.md`).
