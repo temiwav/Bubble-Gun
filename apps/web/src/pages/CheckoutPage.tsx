@@ -125,7 +125,18 @@ export function CheckoutPage() {
       // Redirect to the hosted checkout (Bachs sandbox or the dev simulator).
       window.location.href = result.checkoutUrl;
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Checkout failed — please try again');
+      if (err instanceof ApiClientError) {
+        // Surface field-level validation failures so the customer knows what to fix.
+        const details = Array.isArray(err.details)
+          ? (err.details as { path?: string; message?: string }[])
+          : [];
+        const fields = details
+          .map((d) => `${(d.path ?? '').replace(/^body\./, '')}: ${d.message ?? 'invalid'}`)
+          .filter(Boolean);
+        setError(fields.length ? `Please fix: ${fields.join('; ')}` : err.message);
+      } else {
+        setError('Checkout failed — please try again');
+      }
     }
   }
 
@@ -253,6 +264,10 @@ export function CheckoutPage() {
                   required
                 >
                   <option value="">Select state</option>
+                  {/* Legacy saved addresses may hold a non-standard value — show it so the customer can correct it. */}
+                  {form.state && !NIGERIAN_STATES.includes(form.state as (typeof NIGERIAN_STATES)[number]) && (
+                    <option value={form.state}>{form.state} — please re-select</option>
+                  )}
                   {NIGERIAN_STATES.map((s) => (
                     <option key={s} value={s}>
                       {s === 'FCT' ? 'Abuja (FCT)' : s}
@@ -344,10 +359,17 @@ export function CheckoutPage() {
                       ? m === 'EXPRESS'
                         ? '2× standard fee'
                         : '—'
-                      : formatNaira(quote.data!.deliveryFee)}
+                      : quote.data
+                        ? formatNaira(quote.data.deliveryFee)
+                        : '—'}
                   </span>
                 </label>
               ))}
+              {quote.isError && (
+                <p className="text-xs text-brand-neon-pink">
+                  We couldn’t price delivery for those details — check the state and try again.
+                </p>
+              )}
               {quote.data && (
                 <p className="text-xs text-white/60">
                   {DELIVERY_LABELS[deliveryMethod]}: {quote.data.deliveryEstimate} ·{' '}

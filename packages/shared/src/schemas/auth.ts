@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { USER_ROLES } from '../constants/enums.js';
+import { nigerianStateSchema } from './checkout.js';
 
 export const passwordSchema = z
   .string()
@@ -89,7 +90,7 @@ export const addressSchema = z.object({
   line1: z.string().trim().min(1).max(200),
   line2: z.string().trim().max(200).optional(),
   city: z.string().trim().min(1).max(100),
-  state: z.string().trim().min(1).max(100),
+  state: nigerianStateSchema,
   lga: z.string().trim().max(100).optional(),
   postalCode: z.string().trim().max(20).optional(),
   deliveryInstructions: z.string().trim().max(500).optional(),

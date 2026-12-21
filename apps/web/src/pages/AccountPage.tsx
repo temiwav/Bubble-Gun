@@ -9,6 +9,7 @@ import {
   useUpdateProfile,
 } from '@/features/auth/use-auth';
 import { usePageMeta } from '@/lib/use-page-meta';
+import { NIGERIAN_STATES } from '@bubblerush/shared';
 
 const inputClass =
   'w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/40 focus:border-brand-aqua-400 focus:outline-none';
@@ -213,13 +214,19 @@ export function AccountPage() {
                 onChange={(e) => setAddressForm({ ...addressForm, city: e.target.value })}
                 className={inputClass}
               />
-              <input
+              <select
                 required
-                placeholder="State"
                 value={addressForm.state ?? ''}
                 onChange={(e) => setAddressForm({ ...addressForm, state: e.target.value })}
                 className={inputClass}
-              />
+              >
+                <option value="">Select state</option>
+                {NIGERIAN_STATES.map((s) => (
+                  <option key={s} value={s}>
+                    {s === 'FCT' ? 'Abuja (FCT)' : s}
+                  </option>
+                ))}
+              </select>
             </div>
             <label className="flex items-center gap-2 text-sm text-white/70">
               <input
