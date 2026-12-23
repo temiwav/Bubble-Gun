@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { formatNaira } from '@bubblerush/shared';
+import { QuantityInput } from '@/components/QuantityInput';
 import { useProduct } from '@/features/catalogue/use-catalogue';
 import { useAddToCart } from '@/features/cart/use-cart';
 import { useToggleWishlist } from '@/features/wishlist/use-wishlist';
@@ -38,6 +39,15 @@ export function ProductPage() {
   const unitPrice = variant?.priceOverride ?? product.basePrice;
   const inStock = (variant?.stockAvailable ?? 0) > 0;
   const belowMin = quantity < product.minOrderQuantity;
+  // Same rule as the pricing service: the highest tier at or below the
+  // quantity applies. Displayed as an estimate — the backend stays authoritative.
+  const activeTier =
+    [...product.priceTiers]
+      .sort((a, b) => a.minQuantity - b.minQuantity)
+      .filter((t) => t.minQuantity > 0 && t.minQuantity <= quantity)
+      .at(-1) ?? null;
+  const effectiveUnitPrice = activeTier?.unitPrice ?? unitPrice;
+  const lineEstimate = Number(effectiveUnitPrice) * quantity;
   const nextTier = product.priceTiers.find((t) => t.minQuantity > 0 && t.minQuantity > quantity);
   const activeImage = images[Math.min(imageIndex, images.length - 1)];
   const jsonLd = JSON.stringify({
@@ -174,43 +184,63 @@ export function ProductPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm text-white/80">
-            Qty
-            <input
-              type="number"
-              min={1}
-              value={quantity}
-              onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
-              className="w-20 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-white"
-            />
-          </label>
-          <button
-            type="button"
-            disabled={!inStock || !variant || addToCart.isPending}
-            onClick={() => addToCart.mutate({ variantId: variant!.id, quantity })}
-            className="rounded-full bg-brand-gradient px-6 py-3 font-display font-bold shadow-glow-purple disabled:opacity-50"
-          >
-            {addToCart.isPending ? 'Adding…' : 'Add to cart'}
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleWishlist.mutate(product)}
-            className="rounded-full border border-white/20 px-5 py-3 text-sm hover:bg-white/10"
-          >
-            ♡ Wishlist
-          </button>
+        <div className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-white/5 p-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex flex-col gap-1">
+              <span className="text-sm text-white/80">Quantity</span>
+              <QuantityInput
+                value={quantity}
+                onCommit={setQuantity}
+                max={inStock ? variant?.stockAvailable : 0}
+                disabled={!inStock || !variant}
+                label={`Quantity for ${product.name}`}
+              />
+            </div>
+            <div className="flex flex-col pb-1">
+              <span className="text-xs text-white/60">
+                {quantity} × {formatNaira(effectiveUnitPrice)}
+                {activeTier ? ' (tier price)' : ''}
+              </span>
+              <span className="text-xl font-extrabold">{formatNaira(lineEstimate)}</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={!inStock || !variant || addToCart.isPending}
+              onClick={() => addToCart.mutate({ variantId: variant!.id, quantity })}
+              className="rounded-full bg-brand-gradient px-6 py-3 font-display font-bold shadow-glow-purple disabled:opacity-50"
+            >
+              {addToCart.isPending ? 'Adding…' : 'Add to cart'}
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleWishlist.mutate(product)}
+              className="rounded-full border border-white/20 px-5 py-3 text-sm hover:bg-white/10"
+            >
+              ♡ Wishlist
+            </button>
+          </div>
         </div>
 
         {belowMin && (
           <p className="text-sm text-brand-neon-yellow">
-            Minimum order for this product is {product.minOrderQuantity} unit
+            Minimum order quantity for this product is {product.minOrderQuantity} unit
             {product.minOrderQuantity > 1 ? 's' : ''} (across all variants).
           </p>
         )}
-        {addToCart.isSuccess && <p className="text-sm text-brand-aqua-300">Added to cart!</p>}
+        {addToCart.isSuccess && (
+          <p className="text-sm text-brand-aqua-300">
+            Added to cart!{' '}
+            <Link to="/cart" className="font-semibold underline hover:text-brand-aqua-200">
+              View cart
+            </Link>
+          </p>
+        )}
         {addToCart.isError && (
-          <p className="text-sm text-brand-neon-pink">Could not add to cart.</p>
+          <p className="text-sm text-brand-neon-pink">
+            {addToCart.error?.message ?? 'Could not add to cart.'}
+          </p>
         )}
       </div>
     </div>
