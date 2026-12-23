@@ -127,7 +127,7 @@ export function createPaymentService({ db, provider, notifications }: PaymentDep
     }
 
     const notificationsToSend: {
-      type: 'order.payment_confirmed' | 'order.commitment_confirmed';
+      type: 'order.payment_confirmed' | 'order.commitment_confirmed' | 'order.confirmed';
       email: string;
       orderNumber: string;
       userId: string | null;
@@ -181,15 +181,23 @@ export function createPaymentService({ db, provider, notifications }: PaymentDep
           data: { status: 'COMMITTED' },
         });
       }
-      notificationsToSend.push({
-        type:
-          order.paymentOption === 'PAY_ON_DELIVERY'
-            ? 'order.commitment_confirmed'
-            : 'order.payment_confirmed',
-        email: order.email,
-        orderNumber: order.orderNumber,
-        userId: order.userId,
-      });
+      notificationsToSend.push(
+        {
+          type:
+            order.paymentOption === 'PAY_ON_DELIVERY'
+              ? 'order.commitment_confirmed'
+              : 'order.payment_confirmed',
+          email: order.email,
+          orderNumber: order.orderNumber,
+          userId: order.userId,
+        },
+        {
+          type: 'order.confirmed',
+          email: order.email,
+          orderNumber: order.orderNumber,
+          userId: order.userId,
+        },
+      );
     });
 
     for (const n of notificationsToSend) {

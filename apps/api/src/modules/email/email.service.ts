@@ -1,6 +1,7 @@
 import type { Logger } from 'pino';
 import type { PrismaClient } from '@prisma/client';
 import {
+  orderConfirmationEmailTemplate,
   orderEmailTemplate,
   orderReceiptEmailTemplate,
   passwordResetTemplate,
@@ -36,6 +37,13 @@ export type EmailService = {
   sendOrderReceiptEmail(
     recipient: { email: string; firstName: string },
     args: Omit<Parameters<typeof orderReceiptEmailTemplate>[0], 'firstName' | 'orderUrl' | 'items'> & {
+      items: ReceiptItem[];
+    },
+    orderUrl: string,
+  ): Promise<void>;
+  sendOrderConfirmationEmail(
+    recipient: { email: string; firstName: string },
+    args: Omit<Parameters<typeof orderConfirmationEmailTemplate>[0], 'firstName' | 'orderUrl' | 'shopUrl' | 'items'> & {
       items: ReceiptItem[];
     },
     orderUrl: string,
@@ -155,6 +163,20 @@ export function createEmailService(deps: {
         subject: t.subject,
         html: t.html,
         template: `order.${args.mode === 'CONFIRMED' ? 'payment_receipt' : 'payment_pending'}`,
+      });
+    },
+    async sendOrderConfirmationEmail(recipient, args, orderUrl) {
+      const t = orderConfirmationEmailTemplate({
+        ...args,
+        firstName: recipient.firstName,
+        orderUrl,
+        shopUrl: webBaseUrl,
+      });
+      await send({
+        to: recipient.email,
+        subject: t.subject,
+        html: t.html,
+        template: 'order.confirmation',
       });
     },
   };

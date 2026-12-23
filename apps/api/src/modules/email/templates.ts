@@ -87,6 +87,86 @@ const row = (label: string, value: string, bold = false) =>
   `<tr><td style="padding:4px 0;color:#9aa3bf;">${label}</td><td style="padding:4px 0;text-align:right;${bold ? 'font-weight:700;color:#ffffff;' : ''}">${esc(value)}</td></tr>`;
 
 /**
+ * Dedicated order-confirmation email (BubbleGun branding). Sent once per order
+ * after the backend has verified payment — separate from the payment receipt.
+ */
+export function orderConfirmationEmailTemplate(args: {
+  firstName: string;
+  orderNumber: string;
+  orderDate: string;
+  paymentMethod: string;
+  paymentStatus: string;
+  items: ReceiptItem[];
+  subtotal: string;
+  discountTotal: string;
+  deliveryFee: string;
+  total: string;
+  amountPaid: string;
+  balanceDue: string;
+  deliveryMethod: string;
+  recipientName: string;
+  phone: string;
+  addressLines: string[];
+  deliveryEstimate?: string;
+  orderUrl: string;
+  shopUrl: string;
+}) {
+  const items = args.items
+    .map(
+      (i) =>
+        `<tr><td style="padding:6px 0;border-top:1px solid #222a45;">${i.quantity} × ${esc(i.name)} <span style="color:#9aa3bf;">(${esc(i.variant)})</span></td><td style="padding:6px 0;border-top:1px solid #222a45;text-align:right;">${esc(i.lineTotal)}</td></tr>`,
+    )
+    .join('');
+  const address = args.addressLines.map((l) => esc(l)).join('<br/>');
+  return {
+    subject: `Order confirmed — BubbleGun Order ${args.orderNumber}`,
+    html: `<!doctype html>
+<html><body style="margin:0;padding:0;background:${BG};font-family:Arial,Helvetica,sans-serif;">
+  <div style="max-width:560px;margin:0 auto;padding:32px 16px;">
+    <div style="text-align:center;margin-bottom:24px;">
+      <span style="font-size:24px;font-weight:800;color:${BRAND};">BubbleGun</span>
+    </div>
+    <div style="background:${CARD};border-radius:12px;padding:28px;color:#e8ecf8;">
+      <h1 style="margin:0 0 16px;font-size:20px;color:#ffffff;">Your order is confirmed</h1>
+      ${p(`Hi ${esc(args.firstName)},`)}
+      <p style="margin:0 0 16px;"><span style="background:#16a34a33;color:#4ade80;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;">ORDER CONFIRMED</span></p>
+      ${p(`Great news — your BubbleGun order <strong>${esc(args.orderNumber)}</strong> is confirmed and we're getting it ready for you.`)}
+      <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:8px;">
+        ${row('Order', args.orderNumber)}
+        ${row('Date', args.orderDate)}
+        ${row('Payment method', args.paymentMethod)}
+        ${row('Payment status', args.paymentStatus)}
+      </table>
+      <table style="width:100%;border-collapse:collapse;font-size:14px;">${items}</table>
+      <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:8px;">
+        ${row('Subtotal', args.subtotal)}
+        ${args.discountTotal !== '₦0.00' ? row('Discount', `-${args.discountTotal}`) : ''}
+        ${row('Delivery', args.deliveryFee)}
+        ${row('Total', args.total, true)}
+        ${row('Amount received', args.amountPaid)}
+        ${args.balanceDue !== '₦0.00' ? row('Balance due', args.balanceDue, true) : ''}
+      </table>
+      <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:16px;">
+        <tr><td style="padding:4px 0;color:#9aa3bf;vertical-align:top;">${esc(args.deliveryMethod)} to</td>
+        <td style="padding:4px 0;text-align:right;">${esc(args.recipientName)}<br/>${esc(args.phone)}<br/>${address}${args.deliveryEstimate ? `<br/><span style="color:#9aa3bf;">Est. ${esc(args.deliveryEstimate)}</span>` : ''}</td></tr>
+      </table>
+      <table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:16px;">
+        <tr><td style="padding:4px 0;color:#9aa3bf;vertical-align:top;">Delivery personnel</td>
+        <td style="padding:4px 0;text-align:right;">Mr Femi Okpanachi<br/><a href="tel:09149302378" style="color:${BRAND};text-decoration:none;">0914-930-2378</a></td></tr>
+      </table>
+      ${p('What happens next: we pack your order, dispatch it, and email you at every step until it arrives.')}
+      ${btn(args.orderUrl, 'View order')}
+      ${small(`You can keep shopping at <a href="${esc(args.shopUrl)}" style="color:${BRAND};">bubblegun.shop</a>. Questions about your order? Reply to this email and we'll help.`)}
+    </div>
+    <p style="text-align:center;color:#6b7288;font-size:12px;margin-top:24px;">
+      BubbleGun — Wholesale Prices. Unlimited Fun.
+    </p>
+  </div>
+</body></html>`,
+  };
+}
+
+/**
  * Full order receipt — used for the payment-pending (order placed) and
  * payment-received (verified) emails. All monetary values arrive pre-formatted.
  */
@@ -150,6 +230,8 @@ export function orderReceiptEmailTemplate(args: {
         `<table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:16px;">
           <tr><td style="padding:4px 0;color:#9aa3bf;vertical-align:top;">Deliver to</td>
           <td style="padding:4px 0;text-align:right;">${esc(args.recipientName)}<br/>${esc(args.phone)}<br/>${address}${args.deliveryEstimate ? `<br/><span style="color:#9aa3bf;">Est. ${esc(args.deliveryEstimate)}</span>` : ''}</td></tr>
+          <tr><td style="padding:4px 0;color:#9aa3bf;vertical-align:top;">Delivery personnel</td>
+          <td style="padding:4px 0;text-align:right;">Mr Femi Okpanachi<br/><a href="tel:09149302378" style="color:${BRAND};text-decoration:none;">0914-930-2378</a></td></tr>
         </table>` +
         (confirmed
           ? p('We’ll email you as your order is prepared, dispatched and delivered.')

@@ -9,6 +9,7 @@ import type { EmailService } from '../email/email.service.js';
  */
 export type NotificationType =
   | 'order.placed'
+  | 'order.confirmed'
   | 'order.payment_confirmed'
   | 'order.commitment_confirmed'
   | 'order.processing'
@@ -35,6 +36,7 @@ export function createLogNotificationProvider(logger: Logger): NotificationProvi
 
 const TITLES: Record<NotificationType, string> = {
   'order.placed': 'Order received',
+  'order.confirmed': 'Order confirmed',
   'order.payment_confirmed': 'Payment confirmed',
   'order.commitment_confirmed': 'Commitment fee confirmed',
   'order.processing': 'Order being prepared',
@@ -49,7 +51,10 @@ const naira = (v: unknown) => `₦${Number(v).toLocaleString('en-NG', { minimumF
 export function createNotificationsService(
   db: PrismaClient,
   provider: NotificationProvider,
-  email?: Pick<EmailService, 'sendOrderEmail' | 'sendOrderReceiptEmail'>,
+  email?: Pick<
+    EmailService,
+    'sendOrderEmail' | 'sendOrderReceiptEmail' | 'sendOrderConfirmationEmail'
+  >,
   webBaseUrl = process.env.WEB_BASE_URL ?? 'https://bubblegun.shop',
 ) {
   async function emit(
@@ -101,9 +106,47 @@ export function createNotificationsService(
 
       const isReceipt =
         type === 'order.placed' ||
+        type === 'order.confirmed' ||
         type === 'order.payment_confirmed' ||
         type === 'order.commitment_confirmed';
-      if (isReceipt && order) {
+      if (type === 'order.confirmed' && order) {
+        const a = (order.shippingAddress ?? {}) as Record<string, string>;
+        const paid = order.payments
+          .filter((p) => p.status === 'SUCCEEDED')
+          .reduce((s, p) => s + Number(p.amount), 0);
+        await email.sendOrderConfirmationEmail(
+          { email: recipient.email, firstName },
+          {
+            orderNumber: order.orderNumber,
+            orderDate: order.placedAt.toLocaleDateString('en-NG', { dateStyle: 'long' }),
+            paymentMethod:
+              order.paymentOption === 'PAY_ON_DELIVERY' ? 'Pay on delivery' : 'Online (Bachs)',
+            paymentStatus: order.paymentStatus === 'PAID' ? 'Paid' : 'Commitment paid',
+            items: order.items.map((i) => ({
+              name: i.productName,
+              variant: i.variantName,
+              quantity: i.quantity,
+              unitPrice: naira(i.unitPrice),
+              lineTotal: naira(i.lineTotal),
+            })),
+            subtotal: naira(order.subtotal),
+            discountTotal: naira(order.discountTotal),
+            deliveryFee: naira(order.deliveryFee),
+            total: naira(order.total),
+            amountPaid: naira(paid),
+            balanceDue: naira(Math.max(0, Number(order.total) - paid)),
+            deliveryMethod:
+              order.deliveryMethod === 'STORE_PICKUP' ? 'Store pickup' : 'Delivery',
+            recipientName: a.recipientName ?? order.email,
+            phone: a.phone ?? order.phone,
+            addressLines: [a.line1, a.line2, [a.city, a.state].filter(Boolean).join(', '), a.landmark].filter(
+              (l): l is string => Boolean(l),
+            ),
+            deliveryEstimate: order.deliveryEstimate ?? undefined,
+          },
+          orderUrl,
+        );
+      } else if (isReceipt && order) {
         const a = (order.shippingAddress ?? {}) as Record<string, string>;
         const paid = order.payments
           .filter((p) => p.status === 'SUCCEEDED')
